@@ -186,7 +186,7 @@ let db=null,local=false,view='home',q={};
 const money=v=>N(v).toLocaleString('ar-EG-u-nu-latn',{maximumFractionDigits:0})+' '+(S.settings.cur||'');
 
 /* ---------- storage (Supabase) ---------- */
-const SB=window.supabase.createClient('https://syajmwbxzjbyeitchzas.supabase.co','sb_publishable_F75SvLmrzum_FhIaeftJug_5eooHqki',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const SB=window.supabase.createClient('https://syajmwbxzjbyeitchzas.supabase.co','sb_publishable_F75SvLmrzum_FhIaeftJug_5eooHqki',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.sessionStorage}});
 let PROFILE=null,USERS=[],chan=null,PERMS=[];
 const can=p=>ADMIN||PERMS.includes(p);
 const PERM_LIST=[['rental','التأجير (الحجوزات والأسطول)'],['trade','البيع والشراء والاستيراد'],['customers','العملاء'],['cash','الصندوق'],['expenses','المصاريف']];
@@ -221,7 +221,7 @@ function authView(msg=''){PROFILE=null;hdr();const m=authMode;
   $('#view').innerHTML=`<div class="authbox"><h2>${m==='login'?'تسجيل الدخول':m==='signup'?'إنشاء حساب موظف':m==='reset'?'استعادة كلمة السر':'كلمة سر جديدة'}</h2><p class="note">${esc(S.settings.name)} — نظام الإدارة الداخلية</p>${msg?`<p class="c-w">${esc(msg)}</p>`:''}
   <form id="authf">${m==='signup'?'<label>الاسم الكامل<input id="a_name" required autocomplete="name"></label>':''}${m!=='newpw'?'<label>البريد الإلكتروني<input id="a_email" type="email" required autocomplete="email" dir="ltr"></label>':''}${m!=='reset'?`<label>${m==='newpw'?'كلمة السر الجديدة':'كلمة السر'}<input id="a_pw" type="password" required minlength="6" autocomplete="${m==='login'?'current-password':'new-password'}" dir="ltr"></label>`:''}
   <button class="btn" type="submit">${m==='login'?'دخول':m==='signup'?'إنشاء الحساب':m==='reset'?'إرسال رابط الاستعادة':'حفظ كلمة السر'}</button></form>
-  ${m==='login'?`<button class="lnk" data-auth="signup">موظف جديد؟ أنشئ حساباً</button><br><button class="lnk" data-auth="reset">نسيت كلمة السر؟</button>`:m!=='newpw'?`<button class="lnk" data-auth="login">العودة لتسجيل الدخول</button>`:''}</div>`}
+  ${m==='login'?`<p class="note">حسابات الموظفين يُنشئها المدير من الإعدادات.</p><button class="lnk" data-auth="reset">نسيت كلمة السر؟</button>`:m!=='newpw'?`<button class="lnk" data-auth="login">العودة لتسجيل الدخول</button>`:''}</div>`}
 async function authSubmit(){const v=i=>document.getElementById(i)?.value.trim()||'';const btn=$('#authf button');btn.disabled=true;
   try{
     if(authMode==='login'){const{error}=await SB.auth.signInWithPassword({email:v('a_email'),password:$('#a_pw').value});if(error)throw error}
@@ -255,11 +255,23 @@ async function boot(){
   SB.auth.onAuthStateChange((ev,ses)=>{
     if(ev==='PASSWORD_RECOVERY'){authMode='newpw';authView();return}
     if(ev==='SIGNED_IN'&&ses&&authMode!=='newpw'&&!started)enter(ses.user);
-    if(ev==='SIGNED_OUT'){started=false;PROFILE=null;COLS.forEach(c=>S[c]=[]);if(chan){SB.removeChannel(chan);chan=null}authMode='login';authView()}
+    if(ev==='SIGNED_OUT'){started=false;PROFILE=null;COLS.forEach(c=>S[c]=[]);if(chan){SB.removeChannel(chan);chan=null}try{Object.keys(localStorage).filter(k=>k.startsWith('ao-cache-')||k==='ao-prof').forEach(k=>localStorage.removeItem(k))}catch(e){}close();authMode='login';const m=lockMsg;lockMsg='';authView(m)}
   });
   const{data}=await SB.auth.getSession();
   if(data.session){if(authMode!=='newpw')enter(data.session.user)}else authView();
 }
+/* ---------- auto lock: 5 min idle, or leaving the app ---------- */
+const IDLE_MS=5*60*1000,AWAY_MS=30*1000;let lastAct=Date.now(),hiddenAt=0,lockMsg='';
+['pointerdown','keydown','touchstart','wheel','input'].forEach(ev=>addEventListener(ev,()=>{lastAct=Date.now()},{passive:true,capture:true}));
+function autoOut(msg){if(!PROFILE)return;lockMsg=msg;SB.auth.signOut()}
+setInterval(()=>{if(PROFILE&&!document.hidden&&Date.now()-lastAct>IDLE_MS)autoOut('تم الخروج تلقائياً بعد 5 دقائق دون استخدام.')},10000);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){hiddenAt=Date.now();return}
+  if(!PROFILE){hiddenAt=0;return}
+  if(Date.now()-lastAct>IDLE_MS)autoOut('تم الخروج تلقائياً بعد 5 دقائق دون استخدام.');
+  else if(hiddenAt&&Date.now()-hiddenAt>AWAY_MS)autoOut('تم الخروج تلقائياً عند مغادرة التطبيق.');
+  else lastAct=Date.now();
+  hiddenAt=0});
 addEventListener('online',()=>{if(started){loadAll().then(render).catch(()=>{});setSync('متزامن ✓')}});
 addEventListener('offline',()=>setSync('بدون اتصال'));
 
@@ -437,8 +449,8 @@ function vSettings(){
    <label>العملة (فرنسي/رمز)<input id="s_curFr" value="${esc(s.curFr)}"></label>
    <label class="full">شروط العقد<textarea id="s_terms" rows="4">${esc(s.terms)}</textarea></label>
   </div><div class="acts" style="margin-top:14px"><button class="btn" data-act="saveSettings">حفظ الإعدادات</button></div></div>
-  <div class="panel"><h3>المستخدمون والصلاحيات</h3><p class="note">يُنشئ كل موظف حسابه من شاشة الدخول («موظف جديد؟»)، ثم تمنحه الصلاحية هنا وتختار الأقسام التي يراها. <b>الموظف</b> لا يرى إلا الأقسام المحددة له، ولا يرى التكاليف والأرباح والتقارير، ولا يحذف ولا يغلق الصندوق. <b>المدير</b> يرى ويفعل كل شيء. الحماية مطبقة في قاعدة البيانات نفسها.</p>
-  <table class="stack"><thead><tr><th>الاسم</th><th>البريد</th><th>الصلاحية</th><th>الأقسام المسموحة</th></tr></thead><tbody>${USERS.map(u=>`<tr><td><b>${esc(u.name||'—')}</b>${u.role==='pending'?' <span class="chip c-w">جديد — بانتظار الموافقة</span>':''}</td><td dir="ltr" style="text-align:start">${esc(u.email)}</td><td>${u.id===ME?'<span class="chip">مدير (أنت)</span>':`<select data-urole="${esc(u.id)}" style="max-width:200px">${[['pending','بانتظار الموافقة'],['staff','موظف'],['admin','مدير'],['disabled','موقوف']].map(([v,l])=>`<option value="${v}" ${u.role===v?'selected':''}>${l}</option>`).join('')}</select>`}</td><td>${u.role==='staff'?`<div class="perms">${PERM_LIST.map(([p,l])=>`<label><input type="checkbox" data-uperm="${esc(u.id)}" value="${p}" ${(u.perms||[]).includes(p)?'checked':''}>${l}</label>`).join('')}</div>`:u.role==='admin'?'<span class="note">كل الأقسام</span>':'<span class="note">—</span>'}</td></tr>`).join('')}</tbody></table></div>
+  <div class="panel"><h3>المستخدمون والصلاحيات</h3><div class="acts" style="margin-bottom:10px"><button class="btn" data-act="addUser">+ إضافة موظف</button></div><p class="note">تُنشئ حساب الموظف من هنا: الاسم والبريد وكلمة سر مؤقتة والأقسام التي يراها، ثم تعطيه البريد وكلمة السر ليدخل بهما. <b>الموظف</b> لا يرى إلا الأقسام المحددة له، ولا يرى التكاليف والأرباح والتقارير، ولا يحذف ولا يغلق الصندوق. <b>المدير</b> يرى ويفعل كل شيء. الحماية مطبقة في قاعدة البيانات نفسها.</p>
+  <table class="stack"><thead><tr><th>الاسم</th><th>البريد</th><th>الصلاحية</th><th>الأقسام المسموحة</th><th></th></tr></thead><tbody>${USERS.map(u=>`<tr><td><b>${esc(u.name||'—')}</b>${u.role==='pending'?' <span class="chip c-w">جديد — بانتظار الموافقة</span>':''}</td><td dir="ltr" style="text-align:start">${esc(u.email)}</td><td>${u.id===ME?'<span class="chip">مدير (أنت)</span>':`<select data-urole="${esc(u.id)}" style="max-width:200px">${[['pending','بانتظار الموافقة'],['staff','موظف'],['admin','مدير'],['disabled','موقوف']].map(([v,l])=>`<option value="${v}" ${u.role===v?'selected':''}>${l}</option>`).join('')}</select>`}</td><td>${u.role==='staff'?`<div class="perms">${PERM_LIST.map(([p,l])=>`<label><input type="checkbox" data-uperm="${esc(u.id)}" value="${p}" ${(u.perms||[]).includes(p)?'checked':''}>${l}</label>`).join('')}</div>`:u.role==='admin'?'<span class="note">كل الأقسام</span>':'<span class="note">—</span>'}</td><td>${u.id===ME?'':`<button class="btn s o" data-act="userPw" data-id="${esc(u.id)}">كلمة السر</button>`}</td></tr>`).join('')}</tbody></table></div>
   <div class="panel"><h3>سجل التعديلات</h3><p class="note">كل إضافة وتعديل وحذف يُسجَّل تلقائياً مع اسم من قام به.</p><div id="auditBox"><button class="btn o" data-act="audit">عرض آخر 100 تعديل</button></div></div>
   <div class="panel"><h3>تثبيت التطبيق على الهاتف</h3><p><b>أندرويد (Chrome):</b> القائمة ⋮ ← «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».<br><b>آيفون (Safari):</b> زر المشاركة ← «إضافة إلى الشاشة الرئيسية».<br><b>الحاسوب (Chrome / Edge):</b> أيقونة التثبيت في شريط العنوان.</p></div>
   <div class="panel"><h3>النسخ الاحتياطي</h3><p class="note">البيانات محفوظة في قاعدة بيانات Supabase ومتزامنة بين كل الأجهزة. خذ نسخة احتياطية شهرياً للاحتياط.</p><div class="acts"><button class="btn o" data-act="backup">تنزيل نسخة احتياطية (JSON)</button><label class="btn o" style="display:inline-flex;align-items:center">استعادة من ملف<input type="file" id="restore" accept=".json" hidden></label></div></div>`;
@@ -884,6 +896,33 @@ function vStaff(){const m=q.pm||today().slice(0,7);const list=S.staff.filter(s=>
   <p class="note">العمولات تُحسب تلقائياً من الحجوزات (التي بدأت هذا الشهر) والسيارات المباعة هذا الشهر المسجلة باسم الموظف. الدفع والسلف تظهر في الصندوق وتُخصم من الأرباح في التقارير. <label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="qpAll" ${q.pAll?'checked':''} style="width:18px;min-height:18px">إظهار الموظفين السابقين</label></p></div>`}
 function staffHist(sid){const st=S.staff.find(x=>x.id===sid),ps=S.staffPays.filter(p=>p.staffId===sid).sort((a,b)=>b.date.localeCompare(a.date));const TL={pay:'دفع راتب',advance:'سلفة',bonus:'مكافأة',deduct:'خصم'};
   modal('سجل '+st.name,ps.length?`<div class="scroll"><table><thead><tr><th>الشهر</th><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>ملاحظة</th><th></th></tr></thead><tbody>${ps.map(p=>`<tr><td class="num">${esc(p.month)}</td><td class="num">${fmtD(p.date)}</td><td>${TL[p.type]}</td><td class="num">${money(p.amt)}</td><td>${esc(p.note||'')}</td><td><button class="btn s o" data-act="stPayDel" data-id="${esc(p.id)}">حذف</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">لا يوجد سجل</div>')}
+
+/* ---------- admin: create staff accounts ---------- */
+const FERR={email_exists:'هذا البريد مسجل مسبقاً في التطبيق',weak_password:'كلمة السر يجب أن تكون 6 أحرف على الأقل',invalid_email:'البريد الإلكتروني غير صحيح',name_required:'اكتب اسم الموظف',admin_only:'هذه العملية للمدير فقط',not_signed_in:'انتهت الجلسة، سجّل الدخول من جديد'};
+async function adminCall(body){const{data,error}=await SB.functions.invoke('admin-users',{body});
+  if(error){let code='';try{code=(await error.context.json()).error}catch(e){}throw new Error(FERR[code]||code||(navigator.onLine?'تعذّر تنفيذ العملية':'لا يوجد اتصال'))}
+  if(data?.error)throw new Error(FERR[data.error]||data.error);return data}
+const genPw=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789';let p='';const r=crypto.getRandomValues(new Uint32Array(8));r.forEach(x=>p+=a[x%a.length]);return p};
+function addUserForm(){
+  modal('إضافة موظف',`<form id="nuf" class="fg" autocomplete="off">
+   <label>الاسم الكامل *<input id="nu_name" autocomplete="off" required></label>
+   <label>البريد الإلكتروني *<input id="nu_email" type="email" dir="ltr" autocomplete="off" required></label>
+   <label>كلمة السر المؤقتة *<input id="nu_pw" dir="ltr" autocomplete="new-password" minlength="6" value="${genPw()}"></label>
+   <label>الصلاحية<select id="nu_role"><option value="staff">موظف</option><option value="admin">مدير</option></select></label>
+   <div class="full" id="nu_permsBox"><div style="font-weight:600;font-size:14px;margin-bottom:6px">الأقسام التي يراها</div><div class="perms">${PERM_LIST.map(([p,l])=>`<label><input type="checkbox" name="nu_perm" value="${p}" ${['rental','customers'].includes(p)?'checked':''}>${l}</label>`).join('')}</div></div>
+  </form><p class="note">كلمة السر المقترحة عشوائية، ويمكنك تغييرها. أعطها للموظف، ويستطيع تغييرها لاحقاً من «نسيت كلمة السر».</p><p id="nu_err" class="c-b"></p>`,
+  `<button class="btn" data-act="addUserSave">إنشاء الحساب</button><button class="btn o" data-act="close">إلغاء</button>`);
+  $('#nu_role').onchange=()=>{$('#nu_permsBox').hidden=$('#nu_role').value==='admin'}}
+async function addUserSave(btn){const v=i=>$('#'+i).value.trim();const body={action:'create',name:v('nu_name'),email:v('nu_email'),password:$('#nu_pw').value,role:v('nu_role'),perms:[...document.querySelectorAll('[name=nu_perm]:checked')].map(i=>i.value)};
+  if(!body.name)return $('#nu_err').textContent='اكتب اسم الموظف';if(!body.email)return $('#nu_err').textContent='اكتب البريد الإلكتروني';if(body.password.length<6)return $('#nu_err').textContent='كلمة السر 6 أحرف على الأقل';
+  btn.disabled=true;$('#nu_err').textContent='';
+  try{await adminCall(body);await loadUsers();render();
+    const msg=`مرحباً ${body.name}، هذا حسابك في تطبيق ${S.settings.name||'الوكالة'}:\nالرابط: ${location.origin+location.pathname}\nالبريد: ${body.email}\nكلمة السر: ${body.password}\nيُفضّل تغيير كلمة السر بعد أول دخول.`;
+    modal('تم إنشاء الحساب',`<p>أُنشئ حساب <b>${esc(body.name)}</b> بصلاحية <b>${body.role==='admin'?'مدير':'موظف'}</b>، ويستطيع الدخول الآن مباشرة.</p><div class="ship" dir="auto" style="white-space:pre-line">${esc(msg)}</div><p class="note">أرسل هذه البيانات للموظف بنفسك. لن تظهر كلمة السر مرة أخرى.</p>`,`<button class="btn" data-act="copyCred">نسخ البيانات</button><button class="btn o" data-act="close">تم</button>`);
+    window.__cred=msg}
+  catch(e){$('#nu_err').textContent=e.message;btn.disabled=false}}
+function userPwForm(uid){const u=USERS.find(x=>x.id===uid);
+  modal('كلمة سر جديدة — '+(u.name||u.email),`<label class="fg" style="display:grid;gap:6px;font-weight:600">كلمة السر الجديدة<input id="np_pw" dir="ltr" autocomplete="new-password" minlength="6" value="${genPw()}"></label><p id="np_err" class="c-b"></p>`,`<button class="btn" data-act="userPwSave" data-id="${esc(uid)}">حفظ</button><button class="btn o" data-act="close">إلغاء</button>`)}
 /* ---------- Excel export ---------- */
 let xlsxP=null;
 function loadXLSX(){return xlsxP||(xlsxP=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='vendor/xlsx.full.min.js';sc.onload=()=>ok(window.XLSX);sc.onerror=()=>{xlsxP=null;no()};document.head.appendChild(sc)}))}
@@ -975,6 +1014,10 @@ document.addEventListener('click',e=>{
    phDel:()=>{const{k,id:i2}=photoCtx;const x=recOf(k,i2);const ph=[...(x.photos||[])];const [gone]=ph.splice(+a.dataset.i,1);if(ADMIN&&gone)SB.storage.from('photos').remove([gone]);put(colOf(k),{...x,photos:ph});photoModal(k,i2)},
    phCover:()=>{const{k,id:i2}=photoCtx;const x=recOf(k,i2);const ph=[...(x.photos||[])];const [p]=ph.splice(+a.dataset.i,1);ph.unshift(p);put(colOf(k),{...x,photos:ph});photoModal(k,i2)},
    moreNav,
+   addUser:()=>addUserForm(),addUserSave:()=>addUserSave(a),
+   copyCred:async()=>{try{await navigator.clipboard.writeText(window.__cred||'');toast('نُسخت البيانات')}catch(e){toast('انسخ النص يدوياً')}},
+   userPw:()=>userPwForm(id),
+   userPwSave:async()=>{const pw=$('#np_pw').value;if(pw.length<6)return $('#np_err').textContent='6 أحرف على الأقل';a.disabled=true;try{await adminCall({action:'password',userId:id,password:pw});close();toast('تم تغيير كلمة السر — أعطها للموظف')}catch(e){$('#np_err').textContent=e.message;a.disabled=false}},
    waBk:()=>waBooking(id),waSt:()=>waStock(id),
    waFine:()=>{const f=S.fines.find(x=>x.id===id),c=cust(f.customerId);waMenu(c.name,c.phone,[['إشعار بمخالفة',`مرحباً ${c.name}، وصلتنا مخالفة مرورية على السيارة ${carName(car(f.carId))} ${car(f.carId).plate||''} بتاريخ ${fmtD(f.date)} خلال فترة إيجارك${f.desc?' ('+f.desc+')':''}، بمبلغ ${money(f.amount)}. المتبقي عليك: ${money(fineOwed(f))}. يرجى التواصل معنا لتسويتها.`]])},
    files:()=>filesModal(a.dataset.col,id),fileOpen:()=>openFile(a.dataset.p),
