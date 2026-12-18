@@ -131,6 +131,7 @@ th{font-size:13px;color:var(--mut);font-weight:600;background:var(--pale)}
 .car .pic img{width:100%;height:100%;object-fit:cover}
 .perms{display:flex;flex-wrap:wrap;gap:4px 14px}.perms label{display:flex;align-items:center;gap:6px;font-size:14px;min-height:36px}.perms input{width:20px;min-height:20px}
 .ship{background:var(--pale);border-radius:12px;padding:12px 14px}.tlog{margin:10px 0 0;padding-inline-start:20px;font-size:14px}.tlog li{margin:4px 0}
+.endb{border:2px solid var(--warn);margin-bottom:10px}
 .closed{border-color:var(--pri);background:var(--pale)}
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}.thumbs figure{margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}.thumbs img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}.thumbs figcaption{display:flex;gap:4px;padding:6px;justify-content:space-between;align-items:center}
 .gal img{width:100%;max-height:65vh;object-fit:contain;border-radius:10px;background:#000}
@@ -177,7 +178,7 @@ const N=v=>Number(v)||0;
 
 const S={stockCost:[],cashMoves:[],cashClose:[],stock:[],cars:[],customers:[],bookings:[],expenses:[],settings:{name:'مفتاح الخير – اوتو اون لاين',nameFr:'AUTO ONLINE',slogan:'سيارتك بين يديك',phone:'37061010',address:'',cur:'أوقية',curFr:'MRU',terms:'يلتزم المستأجر بإعادة السيارة في الموعد المحدد وبنفس الحالة ومستوى الوقود. أي تأخير يُحتسب بيوم إضافي. المستأجر مسؤول عن المخالفات المرورية خلال مدة الإيجار.'}};
 const COLS=['cars','customers','bookings','expenses','stock','stockCost','cashMoves','cashClose'];
-const COSTK=['purchasePrice','shipping','customs','repairs','otherCost','commission'];
+const COSTK=['purchasePrice','shipping','customs','repairs','otherCost','commission','costMode','landedPrice','costPays'];
 let ADMIN=true,ME='',UAPI=null;const NM={};
 let db=null,local=false,view='home',q={};
 const money=v=>N(v).toLocaleString('ar-EG-u-nu-latn',{maximumFractionDigits:0})+' '+(S.settings.cur||'');
@@ -335,9 +336,9 @@ function vHome(){
   const rev=S.bookings.flatMap(b=>b.payments||[]).filter(p=>(p.date||'').startsWith(m)).reduce((a,p)=>a+N(p.amt),0);
   const out=S.bookings.reduce((a,b)=>a+Math.max(0,bal(b)),0);
   const pick=S.bookings.filter(b=>b.status==='reserved'&&b.start<=t);
-  const ret=S.bookings.filter(b=>b.status==='active'&&b.end<=t);
+  const ret=S.bookings.filter(b=>b.status==='active'&&b.end<=addD(t,1)).sort((a,b)=>a.end.localeCompare(b.end));
   const empty=!S.cars.length&&!S.bookings.length&&!S.stock.length;
-  const list=(arr,btn)=>arr.length?`<table class="stack"><thead><tr><th>الحجز</th><th>العميل</th><th>السيارة</th><th>التاريخ</th><th></th></tr></thead><tbody>${arr.map(b=>`<tr><td>${esc(b.no)} ${stChip(b)}</td><td>${esc(cust(b.customerId).name)}</td><td>${esc(carName(car(b.carId)))}</td><td class="num">${fmtD(btn==='out'?b.start:b.end)}</td><td><button class="btn s" data-act="${btn}" data-id="${esc(b.id)}">${btn==='out'?'تسليم':'استلام'}</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">لا شيء اليوم</div>';
+  const list=(arr,btn)=>arr.length?`<table class="stack"><thead><tr><th>الحجز</th><th>العميل</th><th>السيارة</th><th>التاريخ</th><th></th></tr></thead><tbody>${arr.map(b=>`<tr><td>${esc(b.no)} ${stChip(b)}</td><td>${esc(cust(b.customerId).name)}</td><td>${esc(carName(car(b.carId)))}</td><td class="num">${fmtD(btn==='out'?b.start:b.end)}${btn==='in'?(b.end<t?` <span class="chip c-b">متأخر ${diffD(b.end,t)} يوم</span>`:b.end===t?' <span class="chip c-w">اليوم</span>':' <span class="chip">غداً</span>'):''}</td><td class="acts">${btn==='out'?`<button class="btn s" data-act="out" data-id="${esc(b.id)}">تسليم</button>`:`<button class="btn s" data-act="in" data-id="${esc(b.id)}">إنهاء العقد</button><button class="btn s o" data-act="extend" data-id="${esc(b.id)}">تمديد</button>`}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">لا شيء اليوم</div>';
   const R=can('rental'),T=can('trade');
   const ships=S.stock.filter(x=>['ordered','shipping','port'].includes(x.status)).sort((a,b)=>(a.eta||'9').localeCompare(b.eta||'9'));
   const shipPanel=T&&ships.length?`<div class="panel"><h3>شحنات الاستيراد القادمة</h3><table class="stack"><thead><tr><th>السيارة</th><th>الشركة / رقم التتبع</th><th>المرحلة</th><th>الوصول</th><th></th></tr></thead><tbody>${ships.map(x=>`<tr><td><b>${esc(x.make+' '+x.model)}</b> ${esc(x.year||'')}</td><td>${esc(carrierName(x))} <span class="num note">${esc(x.trackNo||'')}</span></td><td>${sChip(x)}</td><td>${etaChip(x)}</td><td><button class="btn s o" data-st="${esc(x.id)}">فتح</button></td></tr>`).join('')}</tbody></table></div>`:'';
@@ -348,14 +349,14 @@ function vHome(){
   <div class="kpis">
    <div class="kpi hl"><b>${avail}</b><span>متاحة للتأجير</span></div>
    <div class="kpi"><b>${active.length}</b><span>مؤجَّرة حالياً</span></div>
-   <div class="kpi ${ret.length?'w':''}"><b>${ret.length}</b><span>إرجاع مستحق/متأخر</span></div>
+   <div class="kpi ${ret.length?'w':''}"><b>${ret.length}</b><span>عقود منتهية أو تنتهي غداً</span></div>
    <div class="kpi"><b class="num">${money(rev)}</b><span>مقبوضات هذا الشهر</span></div>
    <div class="kpi ${out?'w':''}"><b class="num">${money(out)}</b><span>غير مسدد (تأجير)</span></div>
    ${T?`<div class="kpi hl"><b>${S.stock.filter(x=>x.status==='ready').length}</b><span>سيارات معروضة للبيع</span></div>
    <div class="kpi"><b>${ships.length}</b><span>استيراد في الطريق</span></div>`:''}
   </div>
   <div class="panel"><h3>إشغال الأسطول — 14 يوماً</h3>${timeline()}</div>
-  <div class="cols"><div class="panel"><h3>تسليم مستحق اليوم</h3>${list(pick,'out')}</div><div class="panel"><h3>إرجاع مستحق أو متأخر</h3>${list(ret,'in')}</div></div>${shipPanel}`;
+  <div class="cols"><div class="panel"><h3>تسليم مستحق اليوم</h3>${list(pick,'out')}</div><div class="panel"><h3>عقود تنتهي (اليوم / غداً / متأخرة)</h3>${list(ret,'in')}</div></div>${shipPanel}`;
 }
 
 function vBookings(){
@@ -409,7 +410,7 @@ function vReports(){
   const nb=S.bookings.filter(b=>b.start.startsWith(m)&&b.status!=='cancelled').length;
   const months=Array.from({length:6},(_,i)=>{const d=new Date(y,mo-1-5+i,1);const k=d.getFullYear()+'-'+pad(d.getMonth()+1);return{k,i:pays.filter(p=>(p.date||'').startsWith(k)).reduce((a,p)=>a+N(p.amt),0),e:S.expenses.filter(x=>(x.date||'').startsWith(k)).reduce((a,x)=>a+N(x.amount),0)}});
   const mx2=Math.max(1,...months.map(x=>Math.max(x.i,x.e)));
-  const tp=S.stock.filter(x=>x.status==='sold'&&(x.saleDate||'').startsWith(m)).reduce((a,x)=>a+profit(x),0),net=inc-exp+tp;
+  const tp=S.stock.filter(x=>(x.status==='sold'&&(x.saleDate||'').startsWith(m))||(x.status==='withdrawn'&&(x.withdrawDate||'').startsWith(m))).reduce((a,x)=>a+profit(x),0),net=inc-exp+tp;
   const ns=S.stock.filter(x=>x.status==='sold'&&(x.saleDate||'').startsWith(m)).length;
   return`<div class="bar"><h2>صافي ربح الشهر: <span class="${net>=0?'c-ok':'c-b'}">${money(net)}</span></h2><input id="qrm" type="month" value="${esc(m)}" style="max-width:190px"><button class="btn" data-act="xlsx" data-m="${esc(m)}">تصدير Excel</button></div>
   <div class="kpis"><div class="kpi hl"><b class="num">${money(inc)}</b><span>مقبوضات التأجير</span></div><div class="kpi hl"><b class="num">${money(tp)}</b><span>ربح بيع ${ns} سيارة</span></div><div class="kpi w"><b class="num">${money(exp)}</b><span>المصاريف</span></div><div class="kpi"><b>${nb}</b><span>حجوزات بدأت هذا الشهر</span></div><div class="kpi"><b>${avgU}%</b><span>متوسط نسبة الإشغال</span></div></div>
@@ -522,7 +523,10 @@ function openBooking(id){
   const c=cust(b.customerId),k=car(b.carId);
   const pays=(b.payments||[]).map(p=>`<tr><td class="num">${fmtD(p.date)}</td><td class="num">${money(p.amt)}</td><td>${esc(p.method)}</td><td class="note">${nm(p.by)}</td><td><button class="btn s o" data-act="receipt" data-id="${esc(b.id)}" data-p="${esc(p.id)}">إيصال</button></td></tr>`).join('');
   const st=b.status;
+  const ending=st==='active'&&b.end<=addD(today(),1);
   modal('الحجز '+b.no,`<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">${stChip(b)}<span class="note">أُنشئ ${fmtD(b.created)}</span></div>
+   ${ending?`<div class="ship endb"><b>${b.end<today()?'انتهت مدة الإيجار منذ '+diffD(b.end,today())+' يوم':b.end===today()?'تنتهي مدة الإيجار اليوم':'تنتهي مدة الإيجار غداً'}</b> — اختر: <b>إنهاء العقد</b> واستلام السيارة، أو <b>تمديد</b> العقد.</div>`:''}
+   ${(b.extensions||[]).length?`<div class="note" style="margin-bottom:8px">التمديدات: ${b.extensions.map(e=>`${fmtD(e.from)} ← ${fmtD(e.to)} (${e.days} يوم)`).join(' · ')}</div>`:''}
    <div class="fg">
     <div><div class="note">العميل</div><b>${esc(c.name)}</b><div class="num">${esc(c.phone)}</div>${c.blocked?'<span class="chip c-b">قائمة سوداء</span>':''}</div>
     <div><div class="note">السيارة</div><b>${esc(carName(k))}</b><div>${esc(k.plate)}</div></div>
@@ -532,7 +536,7 @@ function openBooking(id){
    <div class="sum"><div><span>الإجمالي</span><b>${money(total(b))}</b></div><div><span>المدفوع</span><b class="c-ok">${money(paid(b))}</b></div><div><span>المتبقي</span><b class="${bal(b)>0?'c-w':''}">${money(bal(b))}</b></div><div><span>الضمان</span><b>${money(b.deposit)}</b>${b.depositBack?'<div class="note">أُعيد</div>':''}</div></div>
    ${b.notes?`<p class="note">${esc(b.notes)}</p>`:''}
    <h3 style="font-size:16px;margin:16px 0 6px">الدفعات</h3>${pays?`<table><tbody>${pays}</tbody></table>`:'<div class="note">لا توجد دفعات</div>'}`,
-   `${st==='reserved'?`<button class="btn" data-act="out" data-id="${esc(b.id)}">تسليم السيارة</button>`:''}${st==='active'?`<button class="btn" data-act="in" data-id="${esc(b.id)}">استلام السيارة</button><button class="btn o" data-act="extend" data-id="${esc(b.id)}">تمديد</button>`:''}
+   `${st==='reserved'?`<button class="btn" data-act="out" data-id="${esc(b.id)}">تسليم السيارة</button>`:''}${st==='active'?`<button class="btn" data-act="in" data-id="${esc(b.id)}">إنهاء العقد واستلام السيارة</button><button class="btn o" data-act="extend" data-id="${esc(b.id)}">تمديد</button>`:''}
    ${st!=='cancelled'?`<button class="btn o" data-act="pay" data-id="${esc(b.id)}">تسجيل دفعة</button>`:''}
    <button class="btn o" data-act="contract" data-id="${esc(b.id)}">العقد (عربي/فرنسي)</button>
    ${st==='reserved'||st==='active'?`<button class="btn o" data-act="editBooking" data-id="${esc(b.id)}">تعديل</button>`:''}
@@ -557,7 +561,14 @@ function doPay(id){const b=S.bookings.find(x=>x.id===id);
   const F=[{k:'amt',l:'المبلغ',t:'number',req:1},{k:'date',l:'التاريخ',t:'date',req:1},{k:'method',l:'طريقة الدفع',t:'select',opts:[['نقداً','نقداً'],['Bankily','Bankily'],['Masrvi','Masrvi'],['Sedad','Sedad'],['تحويل بنكي','تحويل بنكي']]}];
   form('تسجيل دفعة — '+b.no,F,{amt:Math.max(0,bal(b)),date:today(),method:'نقداً'},o=>{if(o.amt<=0)return toast('أدخل مبلغاً');put('bookings',{...b,payments:[...(b.payments||[]),{id:uid(),...o,by:ME}]});toast('تم تسجيل الدفعة');openBooking(id)})}
 function doExtend(id){const b=S.bookings.find(x=>x.id===id);
-  form('تمديد الحجز — '+b.no,[{k:'end',l:'تاريخ الإرجاع الجديد',t:'date',req:1}],{end:addD(b.end,1)},o=>{if(o.end<=b.end)return toast('اختر تاريخاً بعد '+fmtD(b.end));if(!isFree(b.carId,b.end,o.end,b.id))return toast('السيارة محجوزة لعميل آخر في هذه الفترة');put('bookings',{...b,end:o.end,days:diffD(b.start,o.end)});toast('تم التمديد');openBooking(id)})}
+  const F=[{k:'end',l:'تاريخ الإرجاع الجديد',t:'date',req:1},{k:'daily',l:'السعر اليومي لأيام التمديد',t:'number'},{k:'pay',l:'دفعة الآن (اختياري)',t:'number'},{k:'method',l:'طريقة الدفع',t:'select',opts:MET.map(m=>[m,m])}];
+  form('تمديد عقد '+b.no+' — ينتهي حالياً '+fmtD(b.end),F,{end:addD(b.end,1),daily:b.daily,pay:'',method:'نقداً'},o=>{
+    if(o.end<=b.end)return toast('اختر تاريخاً بعد '+fmtD(b.end));if(!isFree(b.carId,b.end,o.end,b.id))return toast('السيارة محجوزة لعميل آخر في هذه الفترة');
+    const add=diffD(b.end,o.end),rate=N(o.daily)||N(b.daily);const extra=(rate-N(b.daily))*add;
+    const n={...b,end:o.end,days:N(b.days)+add,extras:N(b.extras)+extra,extensions:[...(b.extensions||[]),{date:today(),from:b.end,to:o.end,days:add,daily:rate,by:ME}]};
+    if(N(o.pay)>0)n.payments=[...(b.payments||[]),{id:uid(),amt:N(o.pay),date:today(),method:o.method,by:ME}];
+    put('bookings',n);toast('مُدّد العقد '+add+' يوم حتى '+fmtD(o.end));openBooking(id)},
+    `<div class="sum"><div><span>المتبقي الحالي</span><b class="num">${money(bal(b))}</b></div></div>`)}
 
 /* ---------- documents ---------- */
 function docShell(title,body){const s=S.settings;return`<!DOCTYPE html><html lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:Tahoma,Arial,sans-serif;max-width:800px;margin:24px auto;padding:0 20px;color:#111;font-size:14px}.hd{display:flex;justify-content:space-between;border-bottom:3px solid #C98A00;padding-bottom:10px;margin-bottom:16px}.hd h1{margin:0;color:#0D0D0D;font-size:20px}.hd .sl{color:#C98A00;font-weight:bold}table{width:100%;border-collapse:collapse;margin:10px 0}td,th{border:1px solid #bbb;padding:7px;vertical-align:top}th{background:#fff5d6;width:25%}.ar{direction:rtl;text-align:right}.fr{direction:ltr;text-align:left;color:#333}.sig{display:flex;justify-content:space-between;margin-top:50px}.sig div{width:45%;border-top:1px solid #333;padding-top:6px;text-align:center}@media print{button{display:none}}</style></head><body><div class="hd"><div class="fr"><h1>${esc(s.nameFr)}</h1>${esc(s.address)}<br>Importation • Vente • Achat • Location<br>Tél / WhatsApp: ${esc(s.phone)}</div><div class="ar"><h1>${esc(s.name)}</h1><span class="sl">${esc(s.slogan||'')}</span><br>${esc(s.address)}<br>الهاتف / واتساب: ${esc(s.phone)}</div></div>${body}<p style="text-align:center;margin-top:30px"><button onclick="print()">طباعة / Imprimer</button></p></body></html>`}
@@ -585,35 +596,41 @@ function printDoc(html){const w=window.open('','_blank');if(!w)return toast('ا�
 
 
 /* ---------- trade: sale / purchase / import ---------- */
-const SST=[['ordered','تم الطلب'],['shipping','في الشحن'],['port','في الميناء / الجمارك'],['ready','معروضة للبيع'],['reserved','محجوزة لمشترٍ'],['sold','مباعة']];
-const SSTL=Object.fromEntries(SST),SSTC={ordered:'c-p',shipping:'c-p',port:'c-w',ready:'c-ok',reserved:'c-w',sold:''};
+const SST=[['ordered','تم الطلب'],['shipping','في الشحن'],['port','في الميناء / الجمارك'],['ready','معروضة للبيع'],['reserved','محجوزة لمشترٍ'],['sold','مباعة'],['withdrawn','أُعيدت لمالكها']];
+const isOpen=x=>!['sold','withdrawn'].includes(x.status);
+const SSTL=Object.fromEntries(SST),SSTC={ordered:'c-p',shipping:'c-p',port:'c-w',ready:'c-ok',reserved:'c-w',sold:'',withdrawn:''};
 const SRC={import:'استيراد',local:'شراء محلي',consign:'بيع بالعمولة (سيارة عميل)'};
-const cost=x=>(x=cc(x),x.source==='consign'?N(x.repairs)+N(x.otherCost):N(x.purchasePrice)+N(x.shipping)+N(x.customs)+N(x.repairs)+N(x.otherCost));
+const ITEMS=x=>{x=cc(x);const L=x.source==='consign'?[]:x.costMode==='landed'?[['landedPrice','السعر الشامل (شراء + شحن + جمركة)']]:[['purchasePrice','سعر الشراء'],['shipping','الشحن'],['customs','الجمارك والتخليص']];return[...L,['repairs','الإصلاح والتجهيز'],['otherCost','تكاليف أخرى']].map(([k,l])=>({k,l,amt:N(x[k]),paid:(x.costPays||[]).filter(p=>p.item===k).reduce((a,p)=>a+N(p.amt),0)}))};
+const ITEML=k=>({landedPrice:'السعر الشامل',purchasePrice:'سعر الشراء',shipping:'الشحن',customs:'الجمارك والتخليص',repairs:'الإصلاح والتجهيز',otherCost:'تكاليف أخرى'})[k]||k;
+const cost=x=>ITEMS(x).reduce((a,i)=>a+i.amt,0);
+const costPaid=x=>(cc(x).costPays||[]).reduce((a,p)=>a+N(p.amt),0);
+const costDue=x=>ITEMS(x).reduce((a,i)=>a+Math.max(0,i.amt-i.paid),0);
 const sPaid=x=>(x.payments||[]).reduce((a,p)=>a+N(p.amt),0);
-const sBal=x=>x.status==='sold'?N(x.salePrice)-sPaid(x):0;
-const profit=x=>x.source==='consign'?N(cc(x).commission)-cost(x):N(x.salePrice)-cost(x);
+const sBal=x=>x.status==='sold'?N(x.salePrice)-sPaid(x):x.status==='withdrawn'?N(x.withdrawFee)-sPaid(x):0;
+const profit=x=>x.status==='withdrawn'?N(x.withdrawFee)-cost(x):x.source==='consign'?N(cc(x).commission)-cost(x):N(x.salePrice)-cost(x);
 const sChip=x=>`<span class="chip ${SSTC[x.status]||''}">${SSTL[x.status]||''}</span>`;
 const CARRIERS=[['grimaldi','Grimaldi','https://gnet.grimaldi-eservice.com',false],['maersk','Maersk','https://www.maersk.com/tracking/{n}',true],['msc','MSC','https://www.msc.com/en/track-a-shipment',false],['cmacgm','CMA CGM','https://www.cma-cgm.com/ebusiness/tracking',false],['hapag','Hapag-Lloyd','https://www.hapag-lloyd.com/en/online-business/track/track-by-container-solution.html',false],['other','أخرى (اكتب رابط التتبع)','',false]];
-const STOCK_F=[{k:'source',l:'مصدر السيارة',t:'select',opts:Object.entries(SRC)},{k:'status',l:'المرحلة',t:'select',opts:SST.filter(x=>x[0]!=='sold')},
+const STOCK_F=[{k:'source',l:'مصدر السيارة',t:'select',opts:Object.entries(SRC)},{k:'status',l:'المرحلة',t:'select',opts:SST.filter(x=>isOpen({status:x[0]}))},
  {k:'make',l:'الماركة',req:1},{k:'model',l:'الطراز',req:1},{k:'year',l:'سنة الصنع',t:'number'},{k:'vin',l:'رقم الشاصي (VIN)'},{k:'color',l:'اللون'},{k:'km',l:'الكيلومترات',t:'number'},
  {k:'fuel',l:'الوقود',t:'select',opts:[['بنزين','بنزين'],['ديزل','ديزل'],['هجين','هجين'],['كهرباء','كهرباء']]},{k:'gear',l:'ناقل الحركة',t:'select',opts:[['أوتوماتيك','أوتوماتيك'],['يدوي','يدوي']]},
  {k:'origin',l:'بلد الشراء / المنشأ'},{k:'seller',l:'البائع / المورد / صاحب السيارة'},{k:'sellerPhone',l:'هاتف البائع'},{k:'purchaseDate',l:'تاريخ الشراء',t:'date'},
- {k:'purchasePrice',l:'سعر الشراء',t:'number'},{k:'shipping',l:'تكلفة الشحن',t:'number'},{k:'customs',l:'الجمارك والتخليص',t:'number'},{k:'repairs',l:'إصلاح وتجهيز',t:'number'},{k:'otherCost',l:'تكاليف أخرى',t:'number'},
+ {k:'costMode',l:'طريقة احتساب التكلفة (للاستيراد)',t:'select',opts:[['separate','بنود منفصلة: شراء + شحن + جمارك'],['landed','سعر شامل حتى الوصول والجمركة']]},{k:'landedPrice',l:'السعر الشامل حتى الوصول والجمركة',t:'number'},{k:'purchasePrice',l:'سعر الشراء',t:'number'},{k:'shipping',l:'تكلفة الشحن',t:'number'},{k:'customs',l:'الجمارك والتخليص',t:'number'},{k:'repairs',l:'إصلاح وتجهيز',t:'number'},{k:'otherCost',l:'تكاليف أخرى',t:'number'},
  {k:'carrier',l:'شركة الشحن',t:'select',opts:[['','—'],...CARRIERS.map(c=>[c[0],c[1]])]},{k:'trackNo',l:'رقم التتبع (حاوية / بوليصة / حجز)'},{k:'carrierOther',l:'اسم الشركة (إن اخترت أخرى)'},{k:'trackUrl',l:'رابط صفحة التتبع (إن اخترت أخرى)'},{k:'portFrom',l:'ميناء الشحن'},{k:'portTo',l:'ميناء الوصول',d:'نواكشوط'},{k:'vessel',l:'اسم السفينة'},{k:'etd',l:'تاريخ الإبحار',t:'date'},{k:'eta',l:'موعد الوصول المتوقع',t:'date'},{k:'askPrice',l:'سعر البيع المعروض',t:'number'},{k:'commission',l:'العمولة (للبيع بالعمولة)',t:'number'},{k:'notes',l:'ملاحظات',t:'textarea',full:1}];
-function stockForm(x){const F=STOCK_F.filter(f=>(x?.status!=='sold'||f.k!=='status')&&(ADMIN||!COSTK.includes(f.k)));form(x?'تعديل سيارة':'إضافة سيارة للتجارة',F,x?{...cc(x),_del:ADMIN?'stock':''}:{source:'import',status:'ordered',purchaseDate:today()},o=>{saveStock({...(x||{}),...o,id:x?.id||uid(),created:x?.created||today(),by:x?.by||ME});close();toast('تم الحفظ')})}
+function stockForm(x){const F=STOCK_F.filter(f=>(!x||isOpen(x)||f.k!=='status')&&(ADMIN||!COSTK.includes(f.k))&&f.k!=='costPays');form(x?'تعديل سيارة':'إضافة سيارة للتجارة',F,x?{...cc(x),_del:ADMIN?'stock':''}:{source:'import',status:'ordered',purchaseDate:today(),costMode:'separate'},o=>{saveStock({...(x||{}),...o,id:x?.id||uid(),created:x?.created||today(),by:x?.by||ME});close();toast('تم الحفظ')})}
 function vTrade(){
   const f=q.sf||'open',s=(q.s||'').trim(),m=today().slice(0,7);
   let arr=[...S.stock].sort((a,b)=>(b.created||'').localeCompare(a.created||''));
-  if(f==='open')arr=arr.filter(x=>x.status!=='sold');else if(f!=='all')arr=arr.filter(x=>x.status===f);
+  if(f==='open')arr=arr.filter(isOpen);else if(f!=='all')arr=arr.filter(x=>x.status===f);
   if(s)arr=arr.filter(x=>[x.make,x.model,x.vin,x.seller,cust(x.buyerId).name,x.year].join(' ').includes(s));
-  const unsold=S.stock.filter(x=>x.status!=='sold');
+  const unsold=S.stock.filter(isOpen);
+  const owedSup=S.stock.reduce((a,x)=>a+costDue(x),0);
   const transit=unsold.filter(x=>['ordered','shipping','port'].includes(x.status)).length;
   const capital=unsold.reduce((a,x)=>a+cost(x),0);
-  const mp=S.stock.filter(x=>x.status==='sold'&&(x.saleDate||'').startsWith(m)).reduce((a,x)=>a+profit(x),0);
+  const mp=S.stock.filter(x=>(x.status==='sold'&&(x.saleDate||'').startsWith(m))||(x.status==='withdrawn'&&(x.withdrawDate||'').startsWith(m))).reduce((a,x)=>a+profit(x),0);
   const owed=S.stock.reduce((a,x)=>a+Math.max(0,sBal(x)),0);
   const steps=SST.map(([k,l])=>`<button class="stp ${f===k?'on':''}" data-sf="${k}"><b>${S.stock.filter(x=>x.status===k).length}</b>${l}</button>`).join('');
-  return`<div class="bar"><h2>بيع وشراء واستيراد السيارات</h2><input id="qs" class="search" placeholder="بحث بالماركة أو الشاصي أو المشتري" value="${esc(s)}"><select id="qsf" style="max-width:170px">${[['open','غير المباعة'],...SST,['all','الكل']].map(([v,l])=>`<option value="${v}" ${f===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn" data-act="newStock">+ سيارة جديدة</button></div>
-  <div class="kpis"><div class="kpi hl"><b>${unsold.filter(x=>x.status==='ready').length}</b><span>معروضة للبيع</span></div><div class="kpi"><b>${transit}</b><span>في الطريق أو الجمارك</span></div>${ADMIN?`<div class="kpi"><b class="num">${money(capital)}</b><span>رأس مال في المخزون</span></div><div class="kpi ${mp<0?'w':'hl'}"><b class="num">${money(mp)}</b><span>ربح المبيعات هذا الشهر</span></div>`:''}<div class="kpi ${owed?'w':''}"><b class="num">${money(owed)}</b><span>أقساط/مبالغ على المشترين</span></div></div>
+  return`<div class="bar"><h2>بيع وشراء واستيراد السيارات</h2><input id="qs" class="search" placeholder="بحث بالماركة أو الشاصي أو المشتري" value="${esc(s)}"><select id="qsf" style="max-width:170px">${[['open','في المعرض / في الطريق'],...SST,['all','الكل']].map(([v,l])=>`<option value="${v}" ${f===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn" data-act="newStock">+ سيارة جديدة</button></div>
+  <div class="kpis"><div class="kpi hl"><b>${unsold.filter(x=>x.status==='ready').length}</b><span>معروضة للبيع</span></div><div class="kpi"><b>${transit}</b><span>في الطريق أو الجمارك</span></div>${ADMIN?`<div class="kpi"><b class="num">${money(capital)}</b><span>رأس مال في المخزون</span></div><div class="kpi ${mp<0?'w':'hl'}"><b class="num">${money(mp)}</b><span>ربح المبيعات هذا الشهر</span></div><div class="kpi ${owedSup?'w':''}"><b class="num">${money(owedSup)}</b><span>مستحق للموردين والشحن</span></div>`:''}<div class="kpi ${owed?'w':''}"><b class="num">${money(owed)}</b><span>أقساط/مبالغ على المشترين</span></div></div>
   <div class="steps">${steps}</div>
   <div class="panel">${arr.length?`<table class="stack"><thead><tr><th>السيارة</th><th>المصدر</th><th>المرحلة</th>${ADMIN?'<th>التكلفة</th>':''}<th>السعر</th>${ADMIN?'<th>الربح</th>':''}<th>المشتري / المتبقي</th><th></th></tr></thead><tbody>${arr.map(x=>`<tr><td><b>${esc(x.make+' '+x.model)} ${esc(x.year||'')}</b><div class="note">${esc(x.color||'')} ${x.vin?'· '+esc(x.vin):''}</div></td><td>${esc(SRC[x.source]||'')}${x.origin?' <span class="note">'+esc(x.origin)+'</span>':''}</td><td>${sChip(x)}${['ordered','shipping','port'].includes(x.status)?`<div>${etaChip(x)}</div>`:''}</td>${ADMIN?`<td class="num">${money(cost(x))}</td>`:''}<td class="num">${money(x.status==='sold'?x.salePrice:x.askPrice)}</td>${ADMIN?`<td class="num ${x.status==='sold'?(profit(x)>=0?'c-ok':'c-b'):'note'}">${x.status==='sold'?money(profit(x)):(x.source==='consign'?'عمولة '+money(cc(x).commission):money(N(x.askPrice)-cost(x))+' متوقع')}</td>`:''}<td>${x.buyerId?esc(cust(x.buyerId).name):''}${sBal(x)>0?`<div class="c-w num">${money(sBal(x))}</div>`:''}</td><td><button class="btn s o" data-st="${esc(x.id)}">فتح</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">لا توجد سيارات في هذه المرحلة</div>'}</div>`;
 }
@@ -634,6 +651,30 @@ function shipUpdate(id){const x=S.stock.find(y=>y.id===id);
     const n={...x,status:o.status,eta:o.eta,etd:o.etd,vessel:o.vessel,trackLog:[...(x.trackLog||[]),{date:today(),status:o.status,eta:o.eta,note:o.note,by:ME}]};
     if(o.status==='port'&&x.status!=='port')n.arrived=today();
     saveStock(n);toast('تم تحديث الشحن');openStock(id)})}
+
+function costPanelHTML(x){const it=ITEMS(x),xc=cc(x),tot=cost(x),pd=costPaid(x),due=costDue(x),ps=[...(xc.costPays||[])].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  return`<h3 style="font-size:16px;margin:16px 0 6px">التكاليف ودفعات الموردين ${x.source==='import'?`<span class="note">· ${xc.costMode==='landed'?'سعر شامل حتى الوصول والجمركة':'بنود منفصلة'}</span>`:''}</h3>
+  <div class="scroll"><table><thead><tr><th>البند</th><th>المتفق عليه</th><th>المدفوع</th><th>المتبقي</th></tr></thead><tbody>${it.map(i=>`<tr><td>${esc(i.l)}</td><td class="num">${i.amt?money(i.amt):'<span class="note">لم يُحدد</span>'}</td><td class="num c-ok">${money(i.paid)}</td><td class="num ${i.amt-i.paid>0?'c-w':i.amt&&i.paid>=i.amt?'c-ok':''}"><b>${i.amt?(i.paid>=i.amt?'✓ مسدد':money(i.amt-i.paid)):'—'}</b></td></tr>`).join('')}
+  <tr><td><b>الإجمالي</b></td><td class="num"><b>${money(tot)}</b></td><td class="num"><b>${money(pd)}</b></td><td class="num ${due?'c-w':'c-ok'}"><b>${money(due)}</b></td></tr></tbody></table></div>
+  <div class="acts" style="margin-top:8px"><button class="btn s" data-act="costPay" data-id="${esc(x.id)}">+ تسجيل دفعة لمورد / شحن / جمارك</button></div>
+  ${ps.length?`<div class="scroll" style="margin-top:8px"><table><thead><tr><th>التاريخ</th><th>البند</th><th>المبلغ</th><th>المستفيد</th><th>الطريقة</th><th>بواسطة</th><th></th></tr></thead><tbody>${ps.map(p=>`<tr><td class="num">${fmtD(p.date)}</td><td>${esc(ITEML(p.item))}</td><td class="num"><b>${money(p.amt)}</b></td><td>${esc(p.payee||'')}${p.note?` <span class="note">${esc(p.note)}</span>`:''}</td><td>${esc(p.method)}</td><td class="note">${nm(p.by)}</td><td><button class="btn s o" data-act="costPayDel" data-id="${esc(x.id)}" data-p="${esc(p.id)}">حذف</button></td></tr>`).join('')}</tbody></table></div>`:''}`}
+function costPayForm(id){const x=S.stock.find(y=>y.id===id),xc=cc(x),it=ITEMS(x).filter(i=>i.amt>0);
+  if(!it.length)return toast('حدد قيم التكاليف أولاً من «تعديل»');
+  const first=it.find(i=>i.paid<i.amt)||it[0];
+  const payeeOf=k=>k==='shipping'?carrierName(x):k==='customs'?'الجمارك / المخلّص':k==='repairs'?'الورشة':(x.seller||'');
+  const F=[{k:'item',l:'البند',t:'select',opts:it.map(i=>[i.k,i.l+' — المتبقي '+money(i.amt-i.paid)])},{k:'amt',l:'المبلغ',t:'number',req:1},{k:'date',l:'تاريخ الدفع',t:'date',req:1},{k:'method',l:'طريقة الدفع',t:'select',opts:MET.map(m=>[m,m])},{k:'payee',l:'المستفيد'},{k:'note',l:'ملاحظة (رقم الحوالة، الإيصال…)'}];
+  form('دفعة تكاليف — '+x.make+' '+x.model,F,{item:first.k,amt:Math.max(0,first.amt-first.paid),date:today(),method:'تحويل بنكي',payee:payeeOf(first.k)},o=>{
+    const i=it.find(z=>z.k===o.item);if(o.amt<=0)return toast('أدخل مبلغاً');
+    if(o.amt>i.amt-i.paid+0.5)return toast('المبلغ يتجاوز المتبقي لبند «'+i.l+'» ('+money(i.amt-i.paid)+'). عدّل قيمة البند أولاً.');
+    saveStock({...x,costPays:[...(xc.costPays||[]),{id:uid(),...o,by:ME}]});toast('سُجّلت الدفعة');openStock(id)});
+  const sel=$('#f_item');if(sel)sel.onchange=()=>{const i=it.find(z=>z.k===sel.value);$('#f_amt').value=Math.max(0,i.amt-i.paid);$('#f_payee').value=payeeOf(i.k)}}
+function withdrawForm(id){const x=S.stock.find(y=>y.id===id);
+  form('إخراج السيارة من المعرض — '+x.make+' '+x.model,[{k:'withdrawDate',l:'التاريخ',t:'date',req:1},{k:'withdrawFee',l:'رسوم على المالك (إن وُجدت: إصلاح، تخزين، اتفاق…)',t:'number'},{k:'feePaid',l:'المدفوع منها الآن',t:'number'},{k:'method',l:'طريقة الدفع',t:'select',opts:MET.map(m=>[m,m])},{k:'withdrawNote',l:'ملاحظة (سبب السحب…)',t:'textarea',full:1}],{withdrawDate:today(),withdrawFee:0,feePaid:0,method:'نقداً'},o=>{
+    if(o.feePaid>o.withdrawFee)return toast('المدفوع أكبر من الرسوم');
+    const n={...x,status:'withdrawn',withdrawDate:o.withdrawDate,withdrawFee:o.withdrawFee,withdrawNote:o.withdrawNote,payments:[...(x.payments||[])]};
+    if(o.feePaid>0)n.payments.push({id:uid(),amt:o.feePaid,date:o.withdrawDate,method:o.method,kind:'fee',by:ME});
+    saveStock(n);toast('أُخرجت السيارة وأُعيدت لمالكها');openStock(id)},
+    `<p class="note" style="margin-top:10px">تبقى السيارة في السجل بحالة «أُعيدت لمالكها»، ويمكن للمدير إعادتها للمعرض لاحقاً.</p>`)}
 function openStock(id){
   const x=S.stock.find(y=>y.id===id);if(!x)return close();
   const i=SST.findIndex(y=>y[0]===x.status),nx=SST[i+1];
@@ -641,15 +682,15 @@ function openStock(id){
   const xc=cc(x);
   const ln=(l,v)=>N(v)?`<div><span>${l}</span><b class="num">${money(v)}</b></div>`:'';
   modal(x.make+' '+x.model+' '+(x.year||''),`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">${sChip(x)}<span class="chip">${esc(SRC[x.source]||'')}</span>${(x.photos||[]).length?`<button class="btn s o" data-act="gallery" data-k="sale" data-id="${esc(x.id)}">عرض الصور</button>`:''}${x.vin?`<span class="note">الشاصي: ${esc(x.vin)}</span>`:''}</div>
-   <div class="track">${SST.map(([k,l],j)=>`<span class="${j<=i?'on':''}">${l}</span>`).join('')}</div>
+   ${x.status==='withdrawn'?`<div class="ship"><b>أُعيدت السيارة لمالكها</b> في ${fmtD(x.withdrawDate)}${N(x.withdrawFee)?` · رسوم على المالك: <b class="num">${money(x.withdrawFee)}</b> (المدفوع ${money(sPaid(x))})`:''}${x.withdrawNote?' — '+esc(x.withdrawNote):''}</div>`:`<div class="track">${SST.slice(0,6).map(([k,l],j)=>`<span class="${j<=i?'on':''}">${l}</span>`).join('')}</div>`}
    <div class="fg" style="margin-top:12px"><div><div class="note">البائع / المورد</div><b>${esc(x.seller||'—')}</b><div class="num">${esc(x.sellerPhone||'')}</div></div><div><div class="note">بلد الشراء</div><b>${esc(x.origin||'—')}</b><div class="note">${x.purchaseDate?'اشتُريت '+fmtD(x.purchaseDate):''}</div></div><div><div class="note">المواصفات</div><b>${esc([x.color,x.fuel,x.gear].filter(Boolean).join(' · '))}</b><div class="num">${N(x.km).toLocaleString('en')} كم</div></div>${x.buyerId?`<div><div class="note">المشتري</div><b>${esc(cust(x.buyerId).name)}</b><div class="num">${esc(cust(x.buyerId).phone)} · ${fmtD(x.saleDate)}</div></div>`:''}</div>
    ${shipPanelHTML(x)}
-   ${ADMIN?`<h3 style="font-size:16px;margin:16px 0 0">التكاليف</h3><div class="sum">${ln('الشراء',x.source==='consign'?0:xc.purchasePrice)}${ln('الشحن',xc.shipping)}${ln('الجمارك',xc.customs)}${ln('الإصلاح',xc.repairs)}${ln('أخرى',xc.otherCost)}<div><span>إجمالي التكلفة</span><b class="num">${money(cost(x))}</b></div></div>`:''}
-   <div class="sum">${x.status==='sold'?`<div><span>سعر البيع</span><b class="num">${money(x.salePrice)}</b></div><div><span>المقبوض</span><b class="num c-ok">${money(sPaid(x))}</b></div><div><span>المتبقي على المشتري</span><b class="num ${sBal(x)>0?'c-w':''}">${money(sBal(x))}</b></div>`:`<div><span>السعر المعروض</span><b class="num">${money(x.askPrice)}</b></div>`}${ADMIN?`<div><span>${x.status==='sold'?'الربح':'الربح المتوقع'}</span><b class="num ${(x.status==='sold'?profit(x):N(x.askPrice)-cost(x))>=0?'c-ok':'c-b'}">${money(x.status==='sold'?profit(x):(x.source==='consign'?N(xc.commission)-cost(x):N(x.askPrice)-cost(x)))}</b></div>`:''}</div>
+   ${ADMIN?costPanelHTML(x):''}
+   <div class="sum">${x.status==='withdrawn'?`<div><span>رسوم على المالك</span><b class="num">${money(x.withdrawFee)}</b></div><div><span>المتبقي على المالك</span><b class="num ${sBal(x)>0?'c-w':''}">${money(sBal(x))}</b></div>`:x.status==='sold'?`<div><span>سعر البيع</span><b class="num">${money(x.salePrice)}</b></div><div><span>المقبوض</span><b class="num c-ok">${money(sPaid(x))}</b></div><div><span>المتبقي على المشتري</span><b class="num ${sBal(x)>0?'c-w':''}">${money(sBal(x))}</b></div>`:`<div><span>السعر المعروض</span><b class="num">${money(x.askPrice)}</b></div>`}${ADMIN?`<div><span>${isOpen(x)?'الربح المتوقع':'الربح'}</span><b class="num ${(isOpen(x)?(x.source==='consign'?N(xc.commission):N(x.askPrice))-cost(x):profit(x))>=0?'c-ok':'c-b'}">${money(isOpen(x)?(x.source==='consign'?N(xc.commission)-cost(x):N(x.askPrice)-cost(x)):profit(x))}</b></div>`:''}</div>
    ${x.notes?`<p class="note">${esc(x.notes)}</p>`:''}
-   ${x.status==='sold'?`<h3 style="font-size:16px;margin:16px 0 6px">دفعات المشتري</h3>${pays?`<table><tbody>${pays}</tbody></table>`:'<div class="note">لا توجد دفعات</div>'}`:''}`,
-   `${nx&&nx[0]!=='sold'?`<button class="btn" data-act="sNext" data-id="${esc(x.id)}">نقل إلى: ${nx[1]}</button>`:''}${x.status!=='sold'?`<button class="btn ${nx&&nx[0]!=='sold'?'o':''}" data-act="sSell" data-id="${esc(x.id)}">تسجيل البيع</button>`:`<button class="btn" data-act="sPay" data-id="${esc(x.id)}">تسجيل دفعة</button><button class="btn o" data-act="sInvoice" data-id="${esc(x.id)}">فاتورة البيع (عربي/فرنسي)</button>`}
-   <button class="btn o" data-act="editStock" data-id="${esc(x.id)}">تعديل</button><button class="btn o" data-act="photos" data-k="sale" data-id="${esc(x.id)}">الصور (${(x.photos||[]).length})</button>${ADMIN&&x.status!=='sold'&&x.source!=='consign'?`<button class="btn o" data-act="toFleet" data-id="${esc(x.id)}">نقل لأسطول التأجير</button>`:''}
+   ${!isOpen(x)?`<h3 style="font-size:16px;margin:16px 0 6px">${x.status==='withdrawn'?'دفعات المالك':'دفعات المشتري'}</h3>${pays?`<table><tbody>${pays}</tbody></table>`:'<div class="note">لا توجد دفعات</div>'}`:''}`,
+   `${isOpen(x)&&nx&&isOpen({status:nx[0]})?`<button class="btn" data-act="sNext" data-id="${esc(x.id)}">نقل إلى: ${nx[1]}</button>`:''}${isOpen(x)?`<button class="btn ${nx&&isOpen({status:nx[0]})?'o':''}" data-act="sSell" data-id="${esc(x.id)}">تسجيل البيع</button>${x.source==='consign'?`<button class="btn o" data-act="sWithdraw" data-id="${esc(x.id)}">إخراج من المعرض (إرجاع لمالكها)</button>`:''}`:x.status==='sold'?`<button class="btn" data-act="sPay" data-id="${esc(x.id)}">تسجيل دفعة</button><button class="btn o" data-act="sInvoice" data-id="${esc(x.id)}">فاتورة البيع (عربي/فرنسي)</button>`:`${sBal(x)>0?`<button class="btn" data-act="sPay" data-id="${esc(x.id)}">تسجيل دفعة من المالك</button>`:''}${ADMIN?`<button class="btn o" data-act="sUnwithdraw" data-id="${esc(x.id)}">إعادة للمعرض</button>`:''}`}
+   <button class="btn o" data-act="editStock" data-id="${esc(x.id)}">تعديل</button><button class="btn o" data-act="photos" data-k="sale" data-id="${esc(x.id)}">الصور (${(x.photos||[]).length})</button>${ADMIN&&isOpen(x)&&x.source!=='consign'?`<button class="btn o" data-act="toFleet" data-id="${esc(x.id)}">نقل لأسطول التأجير</button>`:''}
    ${ADMIN&&x.status==='sold'?`<button class="btn o" data-act="unsell" data-id="${esc(x.id)}">إلغاء البيع</button>`:''}${ADMIN?`<button class="btn d" data-act="delStock" data-id="${esc(x.id)}" style="margin-inline-start:auto">حذف</button>`:''}`);
 }
 function doSell(id){const x=S.stock.find(y=>y.id===id);
@@ -694,7 +735,8 @@ function allMoves(){const L=[];
     (b.payments||[]).forEach(p=>L.push({date:p.date,dir:'in',amt:N(p.amt),method:p.method||'نقداً',label:'إيجار '+b.no+' — '+cn,by:p.by,src:'إيجار'}));
     if(N(b.deposit)>0&&b.status!=='cancelled')L.push({date:b.depositDate||b.created,dir:'in',amt:N(b.deposit),method:'نقداً',label:'ضمان '+b.no+' — '+cn,src:'ضمان'});
     if(b.depositBack&&b.depositBackDate)L.push({date:b.depositBackDate,dir:'out',amt:N(b.deposit),method:'نقداً',label:'إرجاع ضمان '+b.no+' — '+cn,src:'ضمان'})}
-  for(const x of S.stock)(x.payments||[]).forEach(p=>L.push({date:p.date,dir:'in',amt:N(p.amt),method:p.method||'نقداً',label:'بيع '+x.make+' '+x.model+' — '+(cust(x.buyerId).name||''),by:p.by,src:'بيع'}));
+  for(const x of S.stock)(x.payments||[]).forEach(p=>L.push({date:p.date,dir:'in',amt:N(p.amt),method:p.method||'نقداً',label:p.kind==='fee'?'رسوم سحب سيارة عميل — '+x.make+' '+x.model+' — '+(x.seller||''):'بيع '+x.make+' '+x.model+' — '+(cust(x.buyerId).name||''),by:p.by,src:p.kind==='fee'?'رسوم':'بيع'}));
+  for(const c of S.stockCost){const x=S.stock.find(y=>y.id===c.id)||{};(c.costPays||[]).forEach(p=>L.push({date:p.date,dir:'out',amt:N(p.amt),method:p.method||'نقداً',label:ITEML(p.item)+' — '+(x.make||'')+' '+(x.model||'')+(p.payee?' — '+p.payee:''),by:p.by,src:'مورد'}))}
   for(const e of S.expenses)L.push({date:e.date,dir:'out',amt:N(e.amount),method:e.method||'نقداً',label:(EXT[e.type]||e.type)+(e.carId?' — '+carName(car(e.carId)):'')+(e.note?' — '+e.note:''),by:e.by,src:'مصروف'});
   for(const m of S.cashMoves)L.push({date:m.date,dir:m.dir,amt:N(m.amt),method:m.method||'نقداً',label:m.label,by:m.by,src:'حركة يدوية',id:m.id});
   return L.filter(m=>m.date&&m.amt)}
@@ -750,7 +792,8 @@ async function exportXLSX(m){
   sh['الحجوزات']=S.bookings.filter(b=>b.start<me&&b.end>=ms).map(b=>({'رقم':b.no,'العميل':cust(b.customerId).name,'الهاتف':cust(b.customerId).phone,'السيارة':carName(car(b.carId)),'اللوحة':car(b.carId).plate,'من':b.start,'إلى':b.end,'الأيام':N(b.days),'السعر اليومي':N(b.daily),'خصم':N(b.discount),'إضافات':N(b.extras),'الإجمالي':total(b),'المدفوع':paid(b),'المتبقي':bal(b),'الضمان':N(b.deposit),'الحالة':late(b)?'متأخر':STL[b.status]}));
   sh['المقبوضات والمدفوعات']=allMoves().filter(x=>inM(x.date)).sort((a,b)=>a.date.localeCompare(b.date)).map(x=>({'التاريخ':x.date,'النوع':x.dir==='in'?'وارد':'صادر','المصدر':x.src,'البيان':x.label,'الطريقة':x.method,'المبلغ':x.dir==='in'?x.amt:-x.amt,'بواسطة':NM[x.by]||''}));
   sh['المبيعات']=S.stock.filter(x=>x.status==='sold'&&inM(x.saleDate)).map(x=>({'السيارة':x.make+' '+x.model,'السنة':x.year,'الشاصي':x.vin,'المصدر':SRC[x.source],'المشتري':cust(x.buyerId).name,'تاريخ البيع':x.saleDate,'سعر البيع':N(x.salePrice),'التكلفة':cost(x),'الربح':profit(x),'المقبوض':sPaid(x),'المتبقي':sBal(x)}));
-  sh['المخزون']=S.stock.filter(x=>x.status!=='sold').map(x=>{const c=cc(x);return{'السيارة':x.make+' '+x.model,'السنة':x.year,'الشاصي':x.vin,'المصدر':SRC[x.source],'المرحلة':SSTL[x.status],'المورد':x.seller,'تاريخ الشراء':x.purchaseDate,'سعر الشراء':N(c.purchasePrice),'الشحن':N(c.shipping),'الجمارك':N(c.customs),'الإصلاح':N(c.repairs),'أخرى':N(c.otherCost),'إجمالي التكلفة':cost(x),'السعر المعروض':N(x.askPrice),'الوصول المتوقع':x.eta||''}});
+  sh['المخزون']=S.stock.filter(isOpen).map(x=>{const c=cc(x);return{'السيارة':x.make+' '+x.model,'السنة':x.year,'الشاصي':x.vin,'المصدر':SRC[x.source],'المرحلة':SSTL[x.status],'المورد':x.seller,'تاريخ الشراء':x.purchaseDate,'سعر الشراء':N(c.purchasePrice),'الشحن':N(c.shipping),'الجمارك':N(c.customs),'الإصلاح':N(c.repairs),'أخرى':N(c.otherCost),'السعر الشامل':N(c.landedPrice),'إجمالي التكلفة':cost(x),'المدفوع للموردين':costPaid(x),'المتبقي للموردين':costDue(x),'السعر المعروض':N(x.askPrice),'الوصول المتوقع':x.eta||''}});
+  sh['مدفوعات الموردين']=S.stockCost.flatMap(c=>{const x=S.stock.find(y=>y.id===c.id)||{};return(c.costPays||[]).filter(p=>inM(p.date)).map(p=>({'التاريخ':p.date,'السيارة':(x.make||'')+' '+(x.model||''),'الشاصي':x.vin||'','البند':ITEML(p.item),'المبلغ':N(p.amt),'المستفيد':p.payee||'','الطريقة':p.method,'ملاحظة':p.note||''}))});
   sh['المصاريف']=S.expenses.filter(e=>inM(e.date)).map(e=>({'التاريخ':e.date,'النوع':EXT[e.type]||e.type,'السيارة':e.carId?carName(car(e.carId))+' '+(car(e.carId).plate||''):'عام','المبلغ':N(e.amount),'الطريقة':e.method||'نقداً','ملاحظة':e.note||''}));
   sh['إغلاقات الصندوق']=S.cashClose.filter(c=>inM(c.date)).sort((a,b)=>a.date.localeCompare(b.date)).map(c=>({'اليوم':c.date,'الافتتاحي':N(c.opening),'المتوقع':N(c.expected),'المعدود':N(c.counted),'الفرق':N(c.diff),'ملاحظة':c.note||''}));
   sh['الأسطول']=S.cars.map(c=>{const r=S.bookings.filter(b=>b.carId===c.id).flatMap(b=>b.payments||[]).filter(p=>inM(p.date)).reduce((a,p)=>a+N(p.amt),0),e=S.expenses.filter(x=>x.carId===c.id&&inM(x.date)).reduce((a,x)=>a+N(x.amount),0);return{'السيارة':carName(c),'السنة':c.year,'اللوحة':c.plate,'الفئة':c.category,'السعر اليومي':N(c.daily),'العداد':N(c.km),'دخل الشهر':r,'مصاريف الشهر':e,'صافي الشهر':r-e,'انتهاء التأمين':c.insExp||''}});
@@ -827,6 +870,10 @@ document.addEventListener('click',e=>{
    phDel:()=>{const{k,id:i2}=photoCtx;const x=recOf(k,i2);const ph=[...(x.photos||[])];const [gone]=ph.splice(+a.dataset.i,1);if(ADMIN&&gone)SB.storage.from('photos').remove([gone]);put(colOf(k),{...x,photos:ph});photoModal(k,i2)},
    phCover:()=>{const{k,id:i2}=photoCtx;const x=recOf(k,i2);const ph=[...(x.photos||[])];const [p]=ph.splice(+a.dataset.i,1);ph.unshift(p);put(colOf(k),{...x,photos:ph});photoModal(k,i2)},
    moreNav,
+   costPay:()=>costPayForm(id),
+   costPayDel:()=>ask('حذف دفعة التكاليف هذه؟',()=>{const x=S.stock.find(y=>y.id===id),xc=cc(x);saveStock({...x,costPays:(xc.costPays||[]).filter(p=>p.id!==a.dataset.p)});toast('حُذفت');openStock(id)},'حذف'),
+   sWithdraw:()=>withdrawForm(id),
+   sUnwithdraw:()=>ask('إعادة السيارة إلى المعرض (معروضة للبيع)؟ تُحذف رسوم السحب ودفعاتها.',()=>{const x=S.stock.find(y=>y.id===id);saveStock({...x,status:'ready',withdrawDate:'',withdrawFee:0,withdrawNote:'',payments:(x.payments||[]).filter(p=>p.kind!=='fee')});toast('أُعيدت للمعرض');openStock(id)},'إعادة'),
    copyTrack:()=>{const x=S.stock.find(y=>y.id===id);try{navigator.clipboard.writeText(x.trackNo||'');toast('نُسخ رقم التتبع: '+x.trackNo)}catch(e){}},
    shipUpd:()=>shipUpdate(id),
    logout:async()=>{close();await SB.auth.signOut()},
