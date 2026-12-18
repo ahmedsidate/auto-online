@@ -132,6 +132,8 @@ th{font-size:13px;color:var(--mut);font-weight:600;background:var(--pale)}
 .perms{display:flex;flex-wrap:wrap;gap:4px 14px}.perms label{display:flex;align-items:center;gap:6px;font-size:14px;min-height:36px}.perms input{width:20px;min-height:20px}
 .ship{background:var(--pale);border-radius:12px;padding:12px 14px}.tlog{margin:10px 0 0;padding-inline-start:20px;font-size:14px}.tlog li{margin:4px 0}
 .endb{border:2px solid var(--warn);margin-bottom:10px}
+.walist{display:grid;gap:8px}.walist a{display:block;text-decoration:none;color:var(--ink);border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--pale)}.walist a b{display:block;color:#128C7E}.walist a span{font-size:13px;color:var(--mut);white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.alerts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:8px}.al{text-align:start;border:1.5px solid var(--line);border-inline-start:5px solid var(--warn);background:var(--card);border-radius:10px;padding:8px 12px;cursor:pointer;color:var(--ink);display:grid;gap:2px}.al.b{border-inline-start-color:var(--bad)}.al span{font-size:14px}.al em{font-style:normal;font-size:13px;color:var(--mut)}
 .closed{border-color:var(--pri);background:var(--pale)}
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}.thumbs figure{margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}.thumbs img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}.thumbs figcaption{display:flex;gap:4px;padding:6px;justify-content:space-between;align-items:center}
 .gal img{width:100%;max-height:65vh;object-fit:contain;border-radius:10px;background:#000}
@@ -177,7 +179,7 @@ const fmtD=s=>{if(!s)return'';const d=pd(s);return pad(d.getDate())+'/'+pad(d.ge
 const N=v=>Number(v)||0;
 
 const S={stockCost:[],cashMoves:[],cashClose:[],stock:[],cars:[],customers:[],bookings:[],expenses:[],settings:{name:'مفتاح الخير – اوتو اون لاين',nameFr:'AUTO ONLINE',slogan:'سيارتك بين يديك',phone:'37061010',address:'',cur:'أوقية',curFr:'MRU',terms:'يلتزم المستأجر بإعادة السيارة في الموعد المحدد وبنفس الحالة ومستوى الوقود. أي تأخير يُحتسب بيوم إضافي. المستأجر مسؤول عن المخالفات المرورية خلال مدة الإيجار.'}};
-const COLS=['cars','customers','bookings','expenses','stock','stockCost','cashMoves','cashClose'];
+const COLS=['cars','customers','bookings','expenses','stock','stockCost','cashMoves','cashClose','fines','staff','staffPays'];
 const COSTK=['purchasePrice','shipping','customs','repairs','otherCost','commission','costMode','landedPrice','costPays'];
 let ADMIN=true,ME='',UAPI=null;const NM={};
 let db=null,local=false,view='home',q={};
@@ -188,7 +190,7 @@ const SB=window.supabase.createClient('https://syajmwbxzjbyeitchzas.supabase.co'
 let PROFILE=null,USERS=[],chan=null,PERMS=[];
 const can=p=>ADMIN||PERMS.includes(p);
 const PERM_LIST=[['rental','التأجير (الحجوزات والأسطول)'],['trade','البيع والشراء والاستيراد'],['customers','العملاء'],['cash','الصندوق'],['expenses','المصاريف']];
-const TAB_PERM={bookings:'rental',fleet:'rental',trade:'trade',cash:'cash',expenses:'expenses'};
+const TAB_PERM={fines:'rental',bookings:'rental',fleet:'rental',trade:'trade',cash:'cash',expenses:'expenses'};
 const tabOk=k=>k==='customers'?(can('customers')||can('rental')||can('trade')):!TAB_PERM[k]||can(TAB_PERM[k]);
 const CK='ao-cache-v1';
 let cacheT;function saveCache(){clearTimeout(cacheT);cacheT=setTimeout(()=>{try{localStorage.setItem(CK+ME,JSON.stringify(Object.fromEntries([...COLS.map(c=>[c,S[c]]),['settings',S.settings]])))}catch(e){}},500)}
@@ -286,10 +288,10 @@ const cc=x=>({...x,...(S.stockCost.find(c=>c.id===x.id)||{})});
 const nextNo=()=>'R-'+(1001+S.bookings.length);
 
 /* ---------- UI shell ---------- */
-const IC={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',show:'<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/>',bookings:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/>',fleet:'<path d="M4 16l1.5-5A2 2 0 0 1 7.4 9.6h9.2a2 2 0 0 1 1.9 1.4L20 16v3h-3M7 19H4v-3h16"/><circle cx="7.5" cy="16.5" r="1.5"/><circle cx="16.5" cy="16.5" r="1.5"/>',trade:'<path d="M7 7h11l-3-3M17 17H6l3 3"/>',customers:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14a6 6 0 0 1 3 6"/>',expenses:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',reports:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 10h.1a2 2 0 0 1 0 4H21a1.7 1.7 0 0 0-1.6 1z"/>',cash:'<rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 9.5v6M18 9.5v6"/>',more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'};
+const IC={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',show:'<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/>',bookings:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/>',fleet:'<path d="M4 16l1.5-5A2 2 0 0 1 7.4 9.6h9.2a2 2 0 0 1 1.9 1.4L20 16v3h-3M7 19H4v-3h16"/><circle cx="7.5" cy="16.5" r="1.5"/><circle cx="16.5" cy="16.5" r="1.5"/>',trade:'<path d="M7 7h11l-3-3M17 17H6l3 3"/>',customers:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14a6 6 0 0 1 3 6"/>',expenses:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',reports:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 10h.1a2 2 0 0 1 0 4H21a1.7 1.7 0 0 0-1.6 1z"/>',cash:'<rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 9.5v6M18 9.5v6"/>',fines:'<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',staff:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/><path d="M15 14l-3 3-3-3"/>',more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'};
 const ico=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
-const ALLTABS=[['home','الرئيسية'],['bookings','الحجوزات'],['fleet','الأسطول'],['trade','البيع والاستيراد'],['cash','الصندوق'],['customers','العملاء'],['expenses','المصاريف'],['reports','التقارير'],['settings','الإعدادات']];
-const ADMIN_TABS=['reports','settings'];
+const ALLTABS=[['home','الرئيسية'],['bookings','الحجوزات'],['fleet','الأسطول'],['trade','البيع والاستيراد'],['cash','الصندوق'],['fines','المخالفات'],['customers','العملاء'],['expenses','المصاريف'],['staff','الموظفون والرواتب'],['reports','التقارير'],['settings','الإعدادات']];
+const ADMIN_TABS=['reports','settings','staff'];
 let TABS=ALLTABS;
 const BNAV=['home','bookings','trade','cash'];
 function renderTabs(){TABS=ALLTABS.filter(t=>(ADMIN||!ADMIN_TABS.includes(t[0]))&&tabOk(t[0]));if(!TABS.some(t=>t[0]===view))view='home';$('#tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" aria-current="${view===k}">${ico(k)}${l}</button>`).join('');
@@ -299,7 +301,7 @@ function render(){
   if(!PROFILE||!['staff','admin'].includes(PROFILE.role))return;
   $('#agName').textContent=S.settings.name||'';hdr();$('#agSl').textContent=S.settings.slogan||'';
   renderTabs();
-  const f={cash:vCash,home:vHome,trade:vTrade,bookings:vBookings,fleet:vFleet,customers:vCustomers,expenses:vExpenses,reports:vReports,settings:vSettings}[view];
+  const f={fines:vFines,staff:vStaff,cash:vCash,home:vHome,trade:vTrade,bookings:vBookings,fleet:vFleet,customers:vCustomers,expenses:vExpenses,reports:vReports,settings:vSettings}[view];
   const a=document.activeElement,keep=a&&a.id&&a.closest('#view')?[a.id,a.selectionStart]:null;
   $('#view').innerHTML=f();
   resolveNames();
@@ -338,7 +340,7 @@ function vHome(){
   const pick=S.bookings.filter(b=>b.status==='reserved'&&b.start<=t);
   const ret=S.bookings.filter(b=>b.status==='active'&&b.end<=addD(t,1)).sort((a,b)=>a.end.localeCompare(b.end));
   const empty=!S.cars.length&&!S.bookings.length&&!S.stock.length;
-  const list=(arr,btn)=>arr.length?`<table class="stack"><thead><tr><th>الحجز</th><th>العميل</th><th>السيارة</th><th>التاريخ</th><th></th></tr></thead><tbody>${arr.map(b=>`<tr><td>${esc(b.no)} ${stChip(b)}</td><td>${esc(cust(b.customerId).name)}</td><td>${esc(carName(car(b.carId)))}</td><td class="num">${fmtD(btn==='out'?b.start:b.end)}${btn==='in'?(b.end<t?` <span class="chip c-b">متأخر ${diffD(b.end,t)} يوم</span>`:b.end===t?' <span class="chip c-w">اليوم</span>':' <span class="chip">غداً</span>'):''}</td><td class="acts">${btn==='out'?`<button class="btn s" data-act="out" data-id="${esc(b.id)}">تسليم</button>`:`<button class="btn s" data-act="in" data-id="${esc(b.id)}">إنهاء العقد</button><button class="btn s o" data-act="extend" data-id="${esc(b.id)}">تمديد</button>`}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">لا شيء اليوم</div>';
+  const list=(arr,btn)=>arr.length?`<table class="stack"><thead><tr><th>الحجز</th><th>العميل</th><th>السيارة</th><th>التاريخ</th><th></th></tr></thead><tbody>${arr.map(b=>`<tr><td>${esc(b.no)} ${stChip(b)}</td><td>${esc(cust(b.customerId).name)}</td><td>${esc(carName(car(b.carId)))}</td><td class="num">${fmtD(btn==='out'?b.start:b.end)}${btn==='in'?(b.end<t?` <span class="chip c-b">متأخر ${diffD(b.end,t)} يوم</span>`:b.end===t?' <span class="chip c-w">اليوم</span>':' <span class="chip">غداً</span>'):''}</td><td class="acts">${btn==='out'?`<button class="btn s" data-act="out" data-id="${esc(b.id)}">تسليم</button>`:`<button class="btn s" data-act="in" data-id="${esc(b.id)}">إنهاء العقد</button><button class="btn s o" data-act="extend" data-id="${esc(b.id)}">تمديد</button><button class="btn s o" data-act="waBk" data-id="${esc(b.id)}">تذكير</button>`}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">لا شيء اليوم</div>';
   const R=can('rental'),T=can('trade');
   const ships=S.stock.filter(x=>['ordered','shipping','port'].includes(x.status)).sort((a,b)=>(a.eta||'9').localeCompare(b.eta||'9'));
   const shipPanel=T&&ships.length?`<div class="panel"><h3>شحنات الاستيراد القادمة</h3><table class="stack"><thead><tr><th>السيارة</th><th>الشركة / رقم التتبع</th><th>المرحلة</th><th>الوصول</th><th></th></tr></thead><tbody>${ships.map(x=>`<tr><td><b>${esc(x.make+' '+x.model)}</b> ${esc(x.year||'')}</td><td>${esc(carrierName(x))} <span class="num note">${esc(x.trackNo||'')}</span></td><td>${sChip(x)}</td><td>${etaChip(x)}</td><td><button class="btn s o" data-st="${esc(x.id)}">فتح</button></td></tr>`).join('')}</tbody></table></div>`:'';
@@ -355,6 +357,7 @@ function vHome(){
    ${T?`<div class="kpi hl"><b>${S.stock.filter(x=>x.status==='ready').length}</b><span>سيارات معروضة للبيع</span></div>
    <div class="kpi"><b>${ships.length}</b><span>استيراد في الطريق</span></div>`:''}
   </div>
+  ${alertsPanel()}
   <div class="panel"><h3>إشغال الأسطول — 14 يوماً</h3>${timeline()}</div>
   <div class="cols"><div class="panel"><h3>تسليم مستحق اليوم</h3>${list(pick,'out')}</div><div class="panel"><h3>عقود تنتهي (اليوم / غداً / متأخرة)</h3>${list(ret,'in')}</div></div>${shipPanel}`;
 }
@@ -379,7 +382,7 @@ function vCustomers(){
   const s=(q.c||'').trim();
   const arr=S.customers.filter(c=>!s||[c.name,c.phone,c.idno,c.license].join(' ').includes(s)).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ar'));
   return`<div class="bar"><h2>العملاء (${S.customers.length})</h2><input id="qc" class="search" placeholder="بحث بالاسم أو الهاتف" value="${esc(s)}"><button class="btn" data-act="newCust">+ عميل جديد</button></div>
-  <div class="panel">${arr.length?`<table class="stack"><thead><tr><th>الاسم</th><th>الهاتف</th><th>رقم الهوية/الجواز</th><th>رخصة القيادة</th><th>الحجوزات</th><th>المتبقي عليه</th><th></th></tr></thead><tbody>${arr.map(c=>{const bs=S.bookings.filter(b=>b.customerId===c.id);const o=bs.reduce((a,b)=>a+Math.max(0,bal(b)),0)+S.stock.filter(x=>x.buyerId===c.id).reduce((a,x)=>a+Math.max(0,sBal(x)),0);return`<tr><td><b>${esc(c.name)}</b>${c.blocked?' <span class="chip c-b">قائمة سوداء</span>':''}</td><td class="num">${esc(c.phone)}</td><td>${esc(c.idno)}</td><td>${esc(c.license)}</td><td>${bs.length}</td><td class="num ${o>0?'c-w':''}">${money(o)}</td><td class="acts"><button class="btn s o" data-act="editCust" data-id="${esc(c.id)}">تعديل</button><button class="btn s o" data-act="custHist" data-id="${esc(c.id)}">السجل</button></td></tr>`}).join('')}</tbody></table>`:'<div class="empty">لا يوجد عملاء</div>'}</div>`;
+  <div class="panel">${arr.length?`<table class="stack"><thead><tr><th>الاسم</th><th>الهاتف</th><th>رقم الهوية/الجواز</th><th>رخصة القيادة</th><th>الحجوزات</th><th>المتبقي عليه</th><th></th></tr></thead><tbody>${arr.map(c=>{const bs=S.bookings.filter(b=>b.customerId===c.id);const o=bs.reduce((a,b)=>a+Math.max(0,bal(b)),0)+S.stock.filter(x=>x.buyerId===c.id).reduce((a,x)=>a+Math.max(0,sBal(x)),0)+S.fines.filter(f=>f.customerId===c.id).reduce((a,f)=>a+fineOwed(f),0);return`<tr><td><b>${esc(c.name)}</b>${c.blocked?' <span class="chip c-b">قائمة سوداء</span>':''}</td><td class="num">${esc(c.phone)}</td><td>${esc(c.idno)}</td><td>${esc(c.license)}</td><td>${bs.length}</td><td class="num ${o>0?'c-w':''}">${money(o)}</td><td class="acts"><button class="btn s o" data-act="editCust" data-id="${esc(c.id)}">تعديل</button><button class="btn s o" data-act="custHist" data-id="${esc(c.id)}">السجل</button><button class="btn s o" data-act="files" data-col="customers" data-id="${esc(c.id)}">المستندات (${(c.files||[]).length})</button>${c.phone?`<a class="btn s o" href="${esc(waHref(c.phone,'مرحباً '+(c.name||'')+'،'))}" target="_blank" rel="noopener">واتساب</a>`:''}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">لا يوجد عملاء</div>'}</div>`;
 }
 
 const EXT={maintenance:'صيانة',oil:'تغيير زيت',tires:'إطارات',insurance:'تأمين',inspection:'فحص فني',fuel:'وقود',wash:'غسيل',salary:'رواتب',rent:'إيجار المكتب',other:'أخرى'};
@@ -410,10 +413,10 @@ function vReports(){
   const nb=S.bookings.filter(b=>b.start.startsWith(m)&&b.status!=='cancelled').length;
   const months=Array.from({length:6},(_,i)=>{const d=new Date(y,mo-1-5+i,1);const k=d.getFullYear()+'-'+pad(d.getMonth()+1);return{k,i:pays.filter(p=>(p.date||'').startsWith(k)).reduce((a,p)=>a+N(p.amt),0),e:S.expenses.filter(x=>(x.date||'').startsWith(k)).reduce((a,x)=>a+N(x.amount),0)}});
   const mx2=Math.max(1,...months.map(x=>Math.max(x.i,x.e)));
-  const tp=S.stock.filter(x=>(x.status==='sold'&&(x.saleDate||'').startsWith(m))||(x.status==='withdrawn'&&(x.withdrawDate||'').startsWith(m))).reduce((a,x)=>a+profit(x),0),net=inc-exp+tp;
+  const tp=S.stock.filter(x=>(x.status==='sold'&&(x.saleDate||'').startsWith(m))||(x.status==='withdrawn'&&(x.withdrawDate||'').startsWith(m))).reduce((a,x)=>a+profit(x),0),pay=S.staffPays.filter(p=>['pay','advance'].includes(p.type)&&(p.date||'').startsWith(m)).reduce((a,p)=>a+N(p.amt),0),net=inc-exp+tp-pay;
   const ns=S.stock.filter(x=>x.status==='sold'&&(x.saleDate||'').startsWith(m)).length;
   return`<div class="bar"><h2>صافي ربح الشهر: <span class="${net>=0?'c-ok':'c-b'}">${money(net)}</span></h2><input id="qrm" type="month" value="${esc(m)}" style="max-width:190px"><button class="btn" data-act="xlsx" data-m="${esc(m)}">تصدير Excel</button></div>
-  <div class="kpis"><div class="kpi hl"><b class="num">${money(inc)}</b><span>مقبوضات التأجير</span></div><div class="kpi hl"><b class="num">${money(tp)}</b><span>ربح بيع ${ns} سيارة</span></div><div class="kpi w"><b class="num">${money(exp)}</b><span>المصاريف</span></div><div class="kpi"><b>${nb}</b><span>حجوزات بدأت هذا الشهر</span></div><div class="kpi"><b>${avgU}%</b><span>متوسط نسبة الإشغال</span></div></div>
+  <div class="kpis"><div class="kpi hl"><b class="num">${money(inc)}</b><span>مقبوضات التأجير</span></div><div class="kpi hl"><b class="num">${money(tp)}</b><span>ربح بيع ${ns} سيارة</span></div><div class="kpi w"><b class="num">${money(exp)}</b><span>المصاريف</span></div><div class="kpi w"><b class="num">${money(pay)}</b><span>الرواتب والسلف المدفوعة</span></div><div class="kpi"><b>${nb}</b><span>حجوزات بدأت هذا الشهر</span></div><div class="kpi"><b>${avgU}%</b><span>متوسط نسبة الإشغال</span></div></div>
   <div class="cols">
    <div class="panel bars"><h3>الدخل والمصاريف لكل سيارة</h3>${per.map(p=>`<div class="r"><span>${esc(carName(p.c))} <span class="note">${esc(p.c.plate)}</span></span><div><div class="t"><i style="width:${p.r/mx*100}%"></i></div><div class="t" style="margin-top:3px;height:8px"><i class="e" style="width:${p.e/mx*100}%"></i></div></div><span class="num">${money(p.r-p.e)}</span></div>`).join('')||'<div class="empty">لا بيانات</div>'}<div class="legend"><span><i style="background:var(--pri)"></i>دخل</span><span><i style="background:var(--warn)"></i>مصاريف</span><span>الرقم = الصافي</span></div></div>
    <div class="panel bars"><h3>نسبة الإشغال لكل سيارة</h3>${per.map(p=>`<div class="r"><span>${esc(carName(p.c))}</span><div class="t"><i style="width:${p.u}%"></i></div><span class="num">${p.u}%</span></div>`).join('')||'<div class="empty">لا بيانات</div>'}</div>
@@ -442,7 +445,7 @@ function vSettings(){
 }
 
 /* ---------- modal & forms ---------- */
-function modal(title,body,foot){$('#md').innerHTML=`<header><h3>${esc(title)}</h3><button class="x" data-act="close" aria-label="إغلاق">×</button></header><div class="bd">${body}</div>${foot?`<footer>${foot}</footer>`:''}`;$('#ov').classList.add('on');setTimeout(()=>$('#md').querySelector('input,select,textarea')?.focus(),30)}
+function modal(title,body,foot){$('#md').innerHTML=`<header><h3>${esc(title)}</h3><button class="x" data-act="close" aria-label="إغلاق">×</button></header><div class="bd">${body}</div>${foot?`<footer>${foot}</footer>`:''}`;$('#ov').classList.add('on');setTimeout(()=>{if(!$('#md').contains(document.activeElement))$('#md').querySelector('input,select,textarea')?.focus()},30)}
 function close(){$('#ov').classList.remove('on');$('#md').innerHTML=''}
 function field(f,v){
   const val=v??f.d??'';const id='f_'+f.k;
@@ -466,10 +469,10 @@ function ask(text,fn,label='تأكيد'){pendingConfirm=fn;modal('تأكيد',`<
 const CAR_F=[{k:'make',l:'الماركة',req:1},{k:'model',l:'الطراز',req:1},{k:'year',l:'سنة الصنع',t:'number'},{k:'plate',l:'رقم اللوحة',req:1},{k:'color',l:'اللون'},
  {k:'category',l:'الفئة',t:'select',opts:[['اقتصادية','اقتصادية'],['متوسطة','متوسطة'],['SUV / دفع رباعي','SUV / دفع رباعي'],['فاخرة','فاخرة'],['ميني باص','ميني باص'],['بيك أب','بيك أب']]},
  {k:'fuel',l:'الوقود',t:'select',opts:[['بنزين','بنزين'],['ديزل','ديزل'],['هجين','هجين']]},{k:'gear',l:'ناقل الحركة',t:'select',opts:[['أوتوماتيك','أوتوماتيك'],['يدوي','يدوي']]},
- {k:'daily',l:'السعر اليومي',t:'number',req:1},{k:'weekly',l:'السعر الأسبوعي (اختياري)',t:'number'},{k:'monthly',l:'السعر الشهري (اختياري)',t:'number'},{k:'deposit',l:'مبلغ الضمان المعتاد',t:'number'},{k:'km',l:'عداد الكيلومترات',t:'number'},{k:'insExp',l:'انتهاء التأمين',t:'date'},{k:'notes',l:'ملاحظات',t:'textarea',full:1}];
+ {k:'daily',l:'السعر اليومي',t:'number',req:1},{k:'weekly',l:'السعر الأسبوعي (اختياري)',t:'number'},{k:'monthly',l:'السعر الشهري (اختياري)',t:'number'},{k:'deposit',l:'مبلغ الضمان المعتاد',t:'number'},{k:'km',l:'عداد الكيلومترات',t:'number'},{k:'regNo',l:'رقم البطاقة الرمادية'},{k:'insExp',l:'انتهاء التأمين',t:'date'},{k:'inspExp',l:'انتهاء الفحص الفني',t:'date'},{k:'oilEvery',l:'تغيير الزيت كل (كم)',t:'number',d:5000},{k:'oilLastKm',l:'عداد آخر تغيير زيت',t:'number'},{k:'svcEvery',l:'صيانة دورية كل (كم)',t:'number',d:10000},{k:'svcLastKm',l:'عداد آخر صيانة دورية',t:'number'},{k:'notes',l:'ملاحظات',t:'textarea',full:1}];
 const CUST_F=[{k:'name',l:'الاسم الكامل',req:1},{k:'phone',l:'الهاتف / واتساب',req:1},{k:'idno',l:'رقم الهوية أو الجواز'},{k:'nationality',l:'الجنسية'},{k:'license',l:'رقم رخصة القيادة'},{k:'licExp',l:'انتهاء الرخصة',t:'date'},{k:'address',l:'العنوان'},{k:'blocked',l:'إضافة إلى القائمة السوداء',t:'check'},{k:'notes',l:'ملاحظات',t:'textarea',full:1}];
 
-function carForm(c){form(c?'تعديل سيارة':'إضافة سيارة',CAR_F,c?{...c,_del:'cars'}:{daily:'',km:0},o=>{put('cars',{...(c||{}),...o,id:c?.id||uid(),status:c?.status||'available'});close();toast('تم الحفظ')})}
+function carForm(c){form(c?'تعديل سيارة':'إضافة سيارة',CAR_F,c?{...c,_del:'cars'}:{daily:'',km:0,oilEvery:5000,svcEvery:10000},o=>{put('cars',{...(c||{}),...o,id:c?.id||uid(),status:c?.status||'available'});close();toast('تم الحفظ')})}
 function custForm(c,after){form(c?'تعديل عميل':'عميل جديد',CUST_F,c?{...c,_del:'customers'}:null,o=>{const n={...(c||{}),...o,id:c?.id||uid()};put('customers',n);if(after)after(n);else{close();toast('تم الحفظ')}})}
 
 function bookingForm(b,preCar){
@@ -488,6 +491,7 @@ function bookingForm(b,preCar){
    ${b?'':field({k:'firstPay',l:'دفعة مقدمة الآن',t:'number'},'')}
    ${b?'':field({k:'payMethod',l:'طريقة الدفع',t:'select',opts:[['نقداً','نقداً'],['Bankily','Bankily'],['Masrvi','Masrvi'],['Sedad','Sedad'],['تحويل بنكي','تحويل بنكي']]},'نقداً')}
    ${field({k:'pickupPlace',l:'مكان التسليم'},v.pickupPlace)}
+   ${ADMIN?field({k:'agent',l:'الموظف المسؤول (للعمولة)',t:'select',opts:agentOpts()},v.agent||ME):''}
    ${field({k:'notes',l:'ملاحظات',t:'textarea',full:1},v.notes)}
   </form><div class="sum" id="bsum"></div>`,`<button class="btn" data-act="saveBooking" data-id="${esc(b?.id||'')}">${b?'حفظ التعديلات':'تأكيد الحجز'}</button><button class="btn o" data-act="close">إلغاء</button>`);
   const fill=(keepDaily)=>{
@@ -498,7 +502,9 @@ function bookingForm(b,preCar){
     calc();
   };
   const calc=()=>{const s=$('#f_start').value,e=$('#f_end').value,d=Math.max(1,diffD(s,e));const x={days:d,daily:N($('#f_daily').value),discount:N($('#f_discount').value),extras:N($('#f_extras').value)};
-    $('#bsum').innerHTML=`<div><span>المدة</span><b>${d} يوم</b></div><div><span>الإجمالي</span><b>${money(total(x))}</b></div>${b?`<div><span>المدفوع</span><b>${money(paid(b))}</b></div>`:''}`};
+    const cu=cust($('#f_customerId').value);const lw=cu.licExp&&cu.licExp<e?`<div style="grid-column:1/-1" class="c-b"><b>⚠ رخصة قيادة العميل ${cu.licExp<s?'منتهية منذ':'تنتهي في'} ${fmtD(cu.licExp)}</b></div>`:cu.id&&!cu.license?'<div style="grid-column:1/-1" class="c-w">لم يُسجَّل رقم رخصة القيادة لهذا العميل</div>':'';
+    $('#bsum').innerHTML=`<div><span>المدة</span><b>${d} يوم</b></div><div><span>الإجمالي</span><b>${money(total(x))}</b></div>${b?`<div><span>المدفوع</span><b>${money(paid(b))}</b></div>`:''}${lw}`};
+  $('#f_customerId').onchange=calc;
   $('#f_start').onchange=()=>{if($('#f_end').value<=$('#f_start').value)$('#f_end').value=addD($('#f_start').value,1);fill(true)};
   $('#f_end').onchange=()=>fill(true);
   $('#f_carId').onchange=()=>{$('#f_daily').value=car($('#f_carId').value).daily||'';calc()};
@@ -512,7 +518,8 @@ function saveBooking(id){
   if(!isFree(o.carId,o.start,o.end,id||null))return toast('السيارة محجوزة في هذه الفترة');
   o.days=Math.max(1,diffD(o.start,o.end));
   const old=S.bookings.find(x=>x.id===id);
-  const nb={...(old||{status:'reserved',no:nextNo(),payments:[],created:today()}),...o,id:id||uid()};
+  if(ADMIN&&document.getElementById('f_agent'))o.agent=g('agent');
+  const nb={...(old||{status:'reserved',no:nextNo(),payments:[],created:today(),agent:ME}),...o,id:id||uid()};
   if(!old&&o.deposit>0)nb.depositDate=today();
   if(!old&&N(g('firstPay'))>0)nb.payments=[{id:uid(),amt:N(g('firstPay')),date:today(),method:g('payMethod'),by:ME}];
   put('bookings',nb);toast(old?'تم تعديل الحجز':'تم تأكيد الحجز '+nb.no);openBooking(nb.id);
@@ -538,7 +545,7 @@ function openBooking(id){
    <h3 style="font-size:16px;margin:16px 0 6px">الدفعات</h3>${pays?`<table><tbody>${pays}</tbody></table>`:'<div class="note">لا توجد دفعات</div>'}`,
    `${st==='reserved'?`<button class="btn" data-act="out" data-id="${esc(b.id)}">تسليم السيارة</button>`:''}${st==='active'?`<button class="btn" data-act="in" data-id="${esc(b.id)}">إنهاء العقد واستلام السيارة</button><button class="btn o" data-act="extend" data-id="${esc(b.id)}">تمديد</button>`:''}
    ${st!=='cancelled'?`<button class="btn o" data-act="pay" data-id="${esc(b.id)}">تسجيل دفعة</button>`:''}
-   <button class="btn o" data-act="contract" data-id="${esc(b.id)}">العقد (عربي/فرنسي)</button>
+   <button class="btn o" data-act="contract" data-id="${esc(b.id)}">العقد (عربي/فرنسي)</button><button class="btn o" data-act="waBk" data-id="${esc(b.id)}">واتساب</button>
    ${st==='reserved'||st==='active'?`<button class="btn o" data-act="editBooking" data-id="${esc(b.id)}">تعديل</button>`:''}
    ${st==='returned'&&N(b.deposit)>0&&!b.depositBack?`<button class="btn o" data-act="depBack" data-id="${esc(b.id)}">إرجاع الضمان</button>`:''}
    ${st==='reserved'?`<button class="btn d" data-act="cancel" data-id="${esc(b.id)}" style="margin-inline-start:auto">إلغاء الحجز</button>`:''}
@@ -690,14 +697,14 @@ function openStock(id){
    ${x.notes?`<p class="note">${esc(x.notes)}</p>`:''}
    ${!isOpen(x)?`<h3 style="font-size:16px;margin:16px 0 6px">${x.status==='withdrawn'?'دفعات المالك':'دفعات المشتري'}</h3>${pays?`<table><tbody>${pays}</tbody></table>`:'<div class="note">لا توجد دفعات</div>'}`:''}`,
    `${isOpen(x)&&nx&&isOpen({status:nx[0]})?`<button class="btn" data-act="sNext" data-id="${esc(x.id)}">نقل إلى: ${nx[1]}</button>`:''}${isOpen(x)?`<button class="btn ${nx&&isOpen({status:nx[0]})?'o':''}" data-act="sSell" data-id="${esc(x.id)}">تسجيل البيع</button>${x.source==='consign'?`<button class="btn o" data-act="sWithdraw" data-id="${esc(x.id)}">إخراج من المعرض (إرجاع لمالكها)</button>`:''}`:x.status==='sold'?`<button class="btn" data-act="sPay" data-id="${esc(x.id)}">تسجيل دفعة</button><button class="btn o" data-act="sInvoice" data-id="${esc(x.id)}">فاتورة البيع (عربي/فرنسي)</button>`:`${sBal(x)>0?`<button class="btn" data-act="sPay" data-id="${esc(x.id)}">تسجيل دفعة من المالك</button>`:''}${ADMIN?`<button class="btn o" data-act="sUnwithdraw" data-id="${esc(x.id)}">إعادة للمعرض</button>`:''}`}
-   <button class="btn o" data-act="editStock" data-id="${esc(x.id)}">تعديل</button><button class="btn o" data-act="photos" data-k="sale" data-id="${esc(x.id)}">الصور (${(x.photos||[]).length})</button>${ADMIN&&isOpen(x)&&x.source!=='consign'?`<button class="btn o" data-act="toFleet" data-id="${esc(x.id)}">نقل لأسطول التأجير</button>`:''}
+   <button class="btn o" data-act="editStock" data-id="${esc(x.id)}">تعديل</button><button class="btn o" data-act="waSt" data-id="${esc(x.id)}">واتساب</button><button class="btn o" data-act="files" data-col="stock" data-id="${esc(x.id)}">المستندات (${(x.files||[]).length})</button><button class="btn o" data-act="photos" data-k="sale" data-id="${esc(x.id)}">الصور (${(x.photos||[]).length})</button>${ADMIN&&isOpen(x)&&x.source!=='consign'?`<button class="btn o" data-act="toFleet" data-id="${esc(x.id)}">نقل لأسطول التأجير</button>`:''}
    ${ADMIN&&x.status==='sold'?`<button class="btn o" data-act="unsell" data-id="${esc(x.id)}">إلغاء البيع</button>`:''}${ADMIN?`<button class="btn d" data-act="delStock" data-id="${esc(x.id)}" style="margin-inline-start:auto">حذف</button>`:''}`);
 }
 function doSell(id){const x=S.stock.find(y=>y.id===id);
   const custOpts=[['','— اختر المشتري —'],...[...S.customers].sort((a,c)=>(a.name||'').localeCompare(c.name||'','ar')).map(c=>[c.id,c.name+' — '+(c.phone||'')])];
-  const F=[{k:'buyerId',l:'المشتري',t:'select',opts:custOpts,req:1},{k:'saleDate',l:'تاريخ البيع',t:'date',req:1},{k:'salePrice',l:'سعر البيع',t:'number',req:1},...(x.source==='consign'&&ADMIN?[{k:'commission',l:'عمولة الوكالة',t:'number'}]:[]),{k:'firstPay',l:'المبلغ المقبوض الآن',t:'number'},{k:'method',l:'طريقة الدفع',t:'select',opts:[['نقداً','نقداً'],['Bankily','Bankily'],['Masrvi','Masrvi'],['Sedad','Sedad'],['تحويل بنكي','تحويل بنكي'],['شيك','شيك']]},{k:'saleNote',l:'شروط البيع (أقساط، ضمان…)',t:'textarea',full:1}];
-  form('تسجيل بيع '+x.make+' '+x.model,F,{saleDate:today(),salePrice:x.askPrice,firstPay:x.askPrice,commission:cc(x).commission,method:'نقداً'},o=>{
-    const n={...x,buyerId:o.buyerId,saleDate:o.saleDate,salePrice:o.salePrice,saleNote:o.saleNote,status:'sold',payments:[...(x.payments||[])]};
+  const F=[{k:'buyerId',l:'المشتري',t:'select',opts:custOpts,req:1},{k:'saleDate',l:'تاريخ البيع',t:'date',req:1},{k:'salePrice',l:'سعر البيع',t:'number',req:1},...(x.source==='consign'&&ADMIN?[{k:'commission',l:'عمولة الوكالة',t:'number'}]:[]),{k:'firstPay',l:'المبلغ المقبوض الآن',t:'number'},{k:'method',l:'طريقة الدفع',t:'select',opts:[['نقداً','نقداً'],['Bankily','Bankily'],['Masrvi','Masrvi'],['Sedad','Sedad'],['تحويل بنكي','تحويل بنكي'],['شيك','شيك']]},{k:'saleNote',l:'شروط البيع (أقساط، ضمان…)',t:'textarea',full:1},...(ADMIN?[{k:'agent',l:'الموظف البائع (للعمولة)',t:'select',opts:agentOpts()}]:[])];
+  form('تسجيل بيع '+x.make+' '+x.model,F,{saleDate:today(),salePrice:x.askPrice,firstPay:x.askPrice,commission:cc(x).commission,method:'نقداً',agent:ME},o=>{
+    const n={...x,buyerId:o.buyerId,saleDate:o.saleDate,salePrice:o.salePrice,saleNote:o.saleNote,status:'sold',agent:ADMIN?o.agent:ME,payments:[...(x.payments||[])]};
     if(x.source==='consign'&&ADMIN)n.commission=o.commission;
     if(o.firstPay>0)n.payments.push({id:uid(),amt:o.firstPay,date:o.saleDate,method:o.method,by:ME});
     saveStock(n);toast('تم تسجيل البيع');openStock(id)},`<p class="note" style="margin-top:10px">المشتري غير مسجل؟ أضفه أولاً من قسم العملاء.</p>`)}
@@ -738,6 +745,8 @@ function allMoves(){const L=[];
   for(const x of S.stock)(x.payments||[]).forEach(p=>L.push({date:p.date,dir:'in',amt:N(p.amt),method:p.method||'نقداً',label:p.kind==='fee'?'رسوم سحب سيارة عميل — '+x.make+' '+x.model+' — '+(x.seller||''):'بيع '+x.make+' '+x.model+' — '+(cust(x.buyerId).name||''),by:p.by,src:p.kind==='fee'?'رسوم':'بيع'}));
   for(const c of S.stockCost){const x=S.stock.find(y=>y.id===c.id)||{};(c.costPays||[]).forEach(p=>L.push({date:p.date,dir:'out',amt:N(p.amt),method:p.method||'نقداً',label:ITEML(p.item)+' — '+(x.make||'')+' '+(x.model||'')+(p.payee?' — '+p.payee:''),by:p.by,src:'مورد'}))}
   for(const e of S.expenses)L.push({date:e.date,dir:'out',amt:N(e.amount),method:e.method||'نقداً',label:(EXT[e.type]||e.type)+(e.carId?' — '+carName(car(e.carId)):'')+(e.note?' — '+e.note:''),by:e.by,src:'مصروف'});
+  for(const f of S.fines){const cn=cust(f.customerId).name||'';(f.custPays||[]).forEach(p=>L.push({date:p.date,dir:'in',amt:N(p.amt),method:p.method||'نقداً',label:'تحصيل مخالفة — '+carName(car(f.carId))+' — '+cn,by:p.by,src:'مخالفة'}));if(f.authPaid)L.push({date:f.authPaid.date,dir:'out',amt:N(f.amount),method:f.authPaid.method||'نقداً',label:'دفع مخالفة '+(f.ref||'')+' — '+carName(car(f.carId)),by:f.authPaid.by,src:'مخالفة'})}
+  for(const p of S.staffPays)if(['pay','advance'].includes(p.type))L.push({date:p.date,dir:'out',amt:N(p.amt),method:p.method||'نقداً',label:(p.type==='advance'?'سلفة — ':'راتب — ')+((S.staff.find(x=>x.id===p.staffId)||{}).name||'')+' ('+p.month+')',by:p.by,src:'رواتب'});
   for(const m of S.cashMoves)L.push({date:m.date,dir:m.dir,amt:N(m.amt),method:m.method||'نقداً',label:m.label,by:m.by,src:'حركة يدوية',id:m.id});
   return L.filter(m=>m.date&&m.amt)}
 function cashOpening(D,L){const prev=[...S.cashClose].filter(c=>c.date<D).sort((a,b)=>b.date.localeCompare(a.date))[0];
@@ -775,12 +784,106 @@ function openCar(id){const c=car(id);if(!c.id)return;
   const[st,cl]=carStatus(c);
   modal('ملف السيارة — '+carName(c)+' '+(c.year||''),`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><span class="chip ${cl}">${st}</span><span class="chip">${esc(c.plate)}</span><span class="note">${esc([c.category,c.color,c.fuel,c.gear].filter(Boolean).join(' · '))}</span>${(c.photos||[]).length?`<button class="btn s o" data-act="gallery" data-k="rent" data-id="${esc(id)}">الصور (${c.photos.length})</button>`:''}</div>
   <div class="kpis"><div class="kpi hl"><b class="num">${money(rev)}</b><span>إجمالي الدخل</span></div><div class="kpi w"><b class="num">${money(exs)}</b><span>إجمالي المصاريف</span></div><div class="kpi"><b class="num ${rev-exs>=0?'c-ok':'c-b'}">${money(rev-exs)}</b><span>الصافي</span></div><div class="kpi"><b>${live.length}</b><span>حجز · ${days} يوم</span></div><div class="kpi"><b>${u90}%</b><span>الإشغال آخر 90 يوماً</span></div></div>
-  <div class="sum" style="margin-top:0"><div><span>العداد</span><b class="num">${N(c.km).toLocaleString('en')} كم</b></div><div><span>السعر اليومي</span><b class="num">${money(c.daily)}</b></div><div><span>انتهاء التأمين</span><b class="num ${c.insExp&&c.insExp<addD(today(),30)?'c-b':''}">${c.insExp?fmtD(c.insExp):'—'}</b></div><div><span>الضمان المعتاد</span><b class="num">${money(c.deposit)}</b></div></div>
+  <div class="sum" style="margin-top:0"><div><span>العداد</span><b class="num">${N(c.km).toLocaleString('en')} كم</b></div><div><span>السعر اليومي</span><b class="num">${money(c.daily)}</b></div><div><span>انتهاء التأمين</span><b class="num ${c.insExp&&c.insExp<addD(today(),30)?'c-b':''}">${c.insExp?fmtD(c.insExp):'—'}</b></div><div><span>انتهاء الفحص الفني</span><b class="num ${c.inspExp&&c.inspExp<addD(today(),30)?'c-b':''}">${c.inspExp?fmtD(c.inspExp):'—'}</b></div><div><span>تغيير الزيت</span><b class="num ${kmCls(kmLeft(c,'oil'))}">${kmTxt(kmLeft(c,'oil'))}</b></div><div><span>الصيانة الدورية</span><b class="num ${kmCls(kmLeft(c,'svc'))}">${kmTxt(kmLeft(c,'svc'))}</b></div><div><span>الضمان المعتاد</span><b class="num">${money(c.deposit)}</b></div></div>
   ${c.notes?`<p class="note">${esc(c.notes)}</p>`:''}
   <h3 style="font-size:16px;margin:16px 0 6px">الحجوزات (${bs.length})</h3>${bs.length?`<div class="scroll"><table><thead><tr><th>رقم</th><th>العميل</th><th>من</th><th>إلى</th><th>المدفوع</th><th>الحالة</th></tr></thead><tbody>${bs.map(b=>`<tr data-bk="${esc(b.id)}" style="cursor:pointer"><td>${esc(b.no)}</td><td>${esc(cust(b.customerId).name)}</td><td class="num">${fmtD(b.start)}</td><td class="num">${fmtD(b.end)}</td><td class="num">${money(paid(b))}</td><td>${stChip(b)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="note">لا حجوزات</div>'}
   <h3 style="font-size:16px;margin:16px 0 6px">الصيانة والمصاريف (${ex.length})</h3>${ex.length?`<div class="scroll"><table><thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody>${ex.map(e=>`<tr><td class="num">${fmtD(e.date)}</td><td>${esc(EXT[e.type]||e.type)}</td><td class="num">${money(e.amount)}</td><td>${esc(e.note)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="note">لا مصاريف</div>'}`,
-  `<button class="btn" data-act="bookCar" data-id="${esc(id)}">حجز</button><button class="btn o" data-act="newExpCar" data-id="${esc(id)}">+ مصروف</button><button class="btn o" data-act="editCar" data-id="${esc(id)}">تعديل</button><button class="btn o" data-act="photos" data-k="rent" data-id="${esc(id)}">الصور</button><button class="btn o" data-act="toggleMaint" data-id="${esc(id)}">${c.status==='maintenance'?'إنهاء الصيانة':'إلى الصيانة'}</button>`)}
+  `<button class="btn" data-act="bookCar" data-id="${esc(id)}">حجز</button><button class="btn o" data-act="newExpCar" data-id="${esc(id)}">+ مصروف</button><button class="btn o" data-act="editCar" data-id="${esc(id)}">تعديل</button><button class="btn o" data-act="files" data-col="cars" data-id="${esc(id)}">الأوراق (${(c.files||[]).length})</button><button class="btn o" data-act="newFine" data-id="${esc(id)}">+ مخالفة</button><button class="btn o" data-act="photos" data-k="rent" data-id="${esc(id)}">الصور</button><button class="btn o" data-act="toggleMaint" data-id="${esc(id)}">${c.status==='maintenance'?'إنهاء الصيانة':'إلى الصيانة'}</button>`)}
 
+
+/* ---------- WhatsApp ---------- */
+const waNum=p=>{p=String(p||'').replace(/\D/g,'');return p.length===8?'222'+p:p};
+const waHref=(phone,text)=>'https://wa.me/'+waNum(phone)+'?text='+encodeURIComponent(text);
+const sig=()=>'\n\n'+(S.settings.name||'')+(S.settings.phone?' — '+S.settings.phone:'');
+function waMenu(title,phone,opts){if(!waNum(phone))return toast('لا يوجد رقم هاتف مسجل');
+  modal('واتساب — '+title,`<p class="note">اختر الرسالة، فيفتح واتساب والرسالة جاهزة للإرسال إلى ${esc(phone)}.</p><div class="walist">${opts.map(([l,t])=>`<a href="${esc(waHref(phone,t+sig()))}" target="_blank" rel="noopener"><b>${esc(l)}</b><span>${esc(t)}</span></a>`).join('')}</div>`)}
+function waBooking(id){const b=S.bookings.find(x=>x.id===id),c=cust(b.customerId),k=car(b.carId),cn=carName(k)+' '+(k.plate||'');const L=[];
+  if(b.status==='reserved'||b.status==='active')L.push(['تأكيد الحجز',`مرحباً ${c.name}، تم تأكيد حجزك رقم ${b.no}.\nالسيارة: ${cn}\nمن ${fmtD(b.start)} إلى ${fmtD(b.end)} (${b.days} يوم)\nالإجمالي: ${money(total(b))} — المدفوع: ${money(paid(b))} — المتبقي: ${money(bal(b))}`]);
+  if(b.status==='active'&&b.end>=today())L.push(['تذكير بانتهاء العقد',`مرحباً ${c.name}، نذكّرك بأن عقد إيجار ${cn} رقم ${b.no} ينتهي يوم ${fmtD(b.end)}. يرجى إرجاع السيارة في موعدها، أو التواصل معنا إن أردت التمديد.`]);
+  if(late(b))L.push(['تأخر في الإرجاع',`مرحباً ${c.name}، انتهى عقد الإيجار رقم ${b.no} يوم ${fmtD(b.end)} ولم تُرجَع السيارة بعد. يرجى التواصل معنا لإرجاعها أو تمديد العقد، علماً بأن أيام التأخير تُحتسب.`]);
+  if(bal(b)>0)L.push(['تذكير بالمبلغ المتبقي',`مرحباً ${c.name}، المبلغ المتبقي على الحجز رقم ${b.no} هو ${money(bal(b))}. شكراً لتسديده في أقرب وقت.`]);
+  if(b.status==='returned')L.push(['شكر بعد الإرجاع',`شكراً ${c.name} على ثقتك بنا. يسعدنا خدمتك مجدداً.`]);
+  waMenu(c.name||'',c.phone,L)}
+function waStock(id){const x=S.stock.find(y=>y.id===id),cn=x.make+' '+x.model+' '+(x.year||'');
+  if(x.buyerId){const c=cust(x.buyerId);const L=[];if(sBal(x)>0)L.push(['تذكير بالقسط / المتبقي',`مرحباً ${c.name}، المبلغ المتبقي من ثمن سيارة ${cn} هو ${money(sBal(x))}. شكراً لتسديده في الموعد المتفق عليه.`]);L.push(['شكر على الشراء',`مرحباً ${c.name}، شكراً لشرائك ${cn} من عندنا. نتمنى لك قيادة آمنة.`]);return waMenu(c.name,c.phone,L)}
+  if(x.source==='consign'&&x.sellerPhone){const L=[['تحديث عن السيارة',`مرحباً ${x.seller||''}، سيارتك ${cn} معروضة لدينا بسعر ${money(x.askPrice)}. سنبلغك بأي عرض جدي.`]];if(x.status==='withdrawn'&&sBal(x)>0)L.push(['تذكير بالرسوم',`مرحباً ${x.seller||''}، المتبقي من رسوم سيارتك ${cn} هو ${money(sBal(x))}.`]);return waMenu(x.seller||'',x.sellerPhone,L)}
+  if(x.sellerPhone)return waMenu(x.seller||'',x.sellerPhone,[['استفسار عن الشحنة',`مرحباً، نود الاستفسار عن شحنة السيارة ${cn}${x.vin?' (الشاصي '+x.vin+')':''}${x.trackNo?' — رقم التتبع '+x.trackNo:''}. ما آخر المستجدات وموعد الوصول؟`]]);
+  toast('لا يوجد رقم هاتف مرتبط بهذه السيارة')}
+
+/* ---------- km maintenance & alerts ---------- */
+function kmLeft(c,k){const ev=N(c[k+'Every']);if(!ev)return null;const last=N(c[k+'LastKm']);if(!last)return null;return last+ev-N(c.km)}
+const kmTxt=v=>v===null?'غير محدد':v<0?'متأخر '+(-v).toLocaleString('en')+' كم':'بعد '+v.toLocaleString('en')+' كم';
+const kmCls=v=>v===null?'':v<0?'c-b':v<=500?'c-w':'';
+function alertsList(){const A=[],t=today(),in30=addD(t,30);
+  if(can('rental')){for(const c of S.cars){const n=carName(c)+' '+(c.plate||'');
+    if(c.insExp&&c.insExp<=in30)A.push([c.insExp<t?2:1,'التأمين',n,c.insExp<t?'منتهٍ منذ '+fmtD(c.insExp):'ينتهي '+fmtD(c.insExp),'car',c.id]);
+    if(c.inspExp&&c.inspExp<=in30)A.push([c.inspExp<t?2:1,'الفحص الفني',n,c.inspExp<t?'منتهٍ منذ '+fmtD(c.inspExp):'ينتهي '+fmtD(c.inspExp),'car',c.id]);
+    for(const[k,l]of[['oil','تغيير الزيت'],['svc','الصيانة الدورية']]){const v=kmLeft(c,k);if(v!==null&&v<=500)A.push([v<0?2:1,l,n,kmTxt(v),'car',c.id])}}
+   for(const f of S.fines){if(!f.authPaid)A.push([1,'مخالفة غير مدفوعة',carName(car(f.carId)),money(f.amount)+' — '+fmtD(f.date),'fine',f.id]);if(fineOwed(f)>0)A.push([1,'مخالفة على عميل',cust(f.customerId).name||'',money(fineOwed(f)),'fine',f.id])}
+   for(const b of S.bookings.filter(b=>['reserved','active'].includes(b.status))){const c=cust(b.customerId);if(c.licExp&&c.licExp<b.end)A.push([2,'رخصة قيادة',c.name,(c.licExp<t?'منتهية ':'تنتهي ')+fmtD(c.licExp)+' — حجز '+b.no,'bk',b.id])}}
+  return A.sort((a,b)=>b[0]-a[0])}
+function alertsPanel(){const A=alertsList();if(!A.length)return'';
+  return`<div class="panel"><h3>تنبيهات (${A.length})</h3><div class="alerts">${A.map(a=>`<button class="al ${a[0]===2?'b':'w'}" ${a[4]==='car'?`data-car="${esc(a[5])}"`:a[4]==='bk'?`data-bk="${esc(a[5])}"`:`data-act="openFine" data-id="${esc(a[5])}"`}><b>${esc(a[1])}</b><span>${esc(a[2])}</span><em>${esc(a[3])}</em></button>`).join('')}</div></div>`}
+
+/* ---------- files (private documents) ---------- */
+const DOCT={cars:['البطاقة الرمادية','التأمين','الفحص الفني','أخرى'],stock:['فاتورة الشراء','بوليصة الشحن','وثائق الجمارك','البطاقة الرمادية','أخرى'],customers:['بطاقة التعريف / الجواز','رخصة القيادة','أخرى']};
+let fileCtx=null;
+function filesModal(col,id){const x=S[col].find(y=>y.id===id);if(!x)return;fileCtx={col,id};const fs=x.files||[];const ttl=col==='customers'?x.name:col==='cars'?carName(x)+' '+(x.plate||''):x.make+' '+x.model;
+  modal('المستندات — '+ttl,`${fs.length?`<table><tbody>${fs.map(f=>`<tr><td><b>${esc(f.docType)}</b><div class="note">${esc(f.name)} · ${fmtD(f.date)}</div></td><td class="acts"><button class="btn s" data-act="fileOpen" data-p="${esc(f.path)}">فتح</button>${ADMIN?`<button class="btn s d" data-act="fileDel" data-p="${esc(f.path)}">حذف</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="note">لا توجد مستندات بعد.</p>'}
+  <div class="fg" style="margin-top:14px"><label>نوع المستند<select id="fileType">${DOCT[col].map(t=>`<option>${esc(t)}</option>`).join('')}</select></label><label>الملف (صورة أو PDF)<input type="file" id="fileUp" accept="image/*,application/pdf"></label></div><p id="fileSt" class="note">المستندات محفوظة في مكان خاص لا يراه إلا مستخدمو التطبيق.</p>`,`<button class="btn o" data-act="close">تم</button>`)}
+async function uploadFile(file){const{col,id}=fileCtx;const st=$('#fileSt');if(file.size>10485760)return toast('الحجم الأقصى 10 ميغابايت');
+  st.textContent='جارٍ الرفع…';let blob=file,ext=(file.name.split('.').pop()||'').toLowerCase();
+  if(file.type.startsWith('image/')){try{blob=await resize(file);ext='jpg'}catch(e){}}
+  const path=col+'/'+id+'/'+uid()+'.'+(ext||'bin');const{error}=await SB.storage.from('files').upload(path,blob,{contentType:blob.type||file.type});
+  if(error){st.textContent='تعذّر الرفع: '+errMsg(error);return}
+  const x=S[col].find(y=>y.id===id);await put(col,{...x,files:[...(x.files||[]),{path,name:file.name,docType:$('#fileType').value,date:today(),by:ME}]});toast('تم حفظ المستند');filesModal(col,id)}
+async function openFile(path){const w=window.open('','_blank');const{data,error}=await SB.storage.from('files').createSignedUrl(path,600);if(error||!data){w&&w.close();return toast('تعذّر فتح الملف')}if(w)w.location=data.signedUrl;else location.href=data.signedUrl}
+
+/* ---------- traffic fines ---------- */
+const fineOwed=f=>f.payer==='customer'?Math.max(0,N(f.amount)-(f.custPays||[]).reduce((a,p)=>a+N(p.amt),0)):0;
+function driverAt(carId,date){return S.bookings.find(b=>b.carId===carId&&['active','returned'].includes(b.status)&&b.start<=date&&date<=(b.retDate||b.end))}
+function fineForm(x,carId){
+  const F=[{k:'carId',l:'السيارة',t:'select',req:1,opts:[['','— اختر —'],...S.cars.map(c=>[c.id,carName(c)+' — '+c.plate])]},{k:'date',l:'تاريخ المخالفة',t:'date',req:1},{k:'amount',l:'المبلغ',t:'number',req:1},{k:'desc',l:'نوع المخالفة (سرعة، وقوف…)'},{k:'ref',l:'رقم المخالفة / المحضر'},{k:'place',l:'المكان'},{k:'payer',l:'من يتحملها',t:'select',opts:[['customer','العميل المستأجر'],['agency','الوكالة']]},{k:'note',l:'ملاحظة',t:'textarea',full:1}];
+  form(x?'تعديل مخالفة':'مخالفة مرورية جديدة',F,x?{...x,_del:'fines'}:{carId:carId||'',date:today(),payer:'customer'},o=>{
+    const b=driverAt(o.carId,o.date);
+    if(o.payer==='customer'&&!b)return toast('لا يوجد عقد إيجار لهذه السيارة في ذلك التاريخ — اختر «الوكالة»');
+    const n={...(x||{}),...o,id:x?.id||uid(),bookingId:b?.id||'',customerId:o.payer==='customer'?b.customerId:'',by:x?.by||ME,custPays:x?.custPays||[]};
+    put('fines',n);toast('سُجّلت المخالفة');openFine(n.id)},'<p class="note" id="drv" style="margin-top:10px"></p>');
+  const upd=()=>{const b=driverAt($('#f_carId').value,$('#f_date').value);$('#drv').innerHTML=b?`السائق في ذلك اليوم: <b>${esc(cust(b.customerId).name)}</b> (حجز ${esc(b.no)})`:'<span class="c-w">لا يوجد عقد إيجار لهذه السيارة في ذلك التاريخ.</span>'};
+  $('#f_carId').onchange=upd;$('#f_date').onchange=upd;upd()}
+function openFine(id){const f=S.fines.find(x=>x.id===id);if(!f)return close();const c=cust(f.customerId),b=S.bookings.find(x=>x.id===f.bookingId),cp=(f.custPays||[]).reduce((a,p)=>a+N(p.amt),0);
+  modal('مخالفة — '+carName(car(f.carId)),`<div class="fg"><div><div class="note">السيارة</div><b>${esc(carName(car(f.carId))+' '+(car(f.carId).plate||''))}</b></div><div><div class="note">التاريخ والمكان</div><b class="num">${fmtD(f.date)}</b> ${esc(f.place||'')}</div><div><div class="note">النوع / الرقم</div><b>${esc(f.desc||'—')}</b> <span class="num">${esc(f.ref||'')}</span></div><div><div class="note">يتحملها</div><b>${f.payer==='agency'?'الوكالة':esc(c.name||'')}</b>${b?` <span class="note">حجز ${esc(b.no)}</span>`:''}</div></div>
+   <div class="sum"><div><span>المبلغ</span><b class="num">${money(f.amount)}</b></div>${f.payer==='customer'?`<div><span>محصّل من العميل</span><b class="num c-ok">${money(cp)}</b></div><div><span>المتبقي على العميل</span><b class="num ${fineOwed(f)?'c-w':''}">${money(fineOwed(f))}</b></div>`:''}<div><span>الدفع للجهة المختصة</span><b class="${f.authPaid?'c-ok':'c-b'}">${f.authPaid?'دُفعت '+fmtD(f.authPaid.date):'لم تُدفع'}</b></div></div>${f.note?`<p class="note">${esc(f.note)}</p>`:''}`,
+   `${fineOwed(f)?`<button class="btn" data-act="fineColl" data-id="${esc(id)}">تحصيل من العميل</button>`:''}${!f.authPaid?`<button class="btn o" data-act="fineAuth" data-id="${esc(id)}">تسجيل الدفع للجهة المختصة</button>`:''}${f.customerId?`<button class="btn o" data-act="waFine" data-id="${esc(id)}">واتساب للعميل</button>`:''}<button class="btn o" data-act="editFine" data-id="${esc(id)}">تعديل</button>`)}
+function vFines(){const f0=q.ff||'open';let arr=[...S.fines].sort((a,b)=>b.date.localeCompare(a.date));if(f0==='open')arr=arr.filter(f=>!f.authPaid||fineOwed(f)>0);
+  const unpaidAuth=S.fines.filter(f=>!f.authPaid).reduce((a,f)=>a+N(f.amount),0),owed=S.fines.reduce((a,f)=>a+fineOwed(f),0);
+  return`<div class="bar"><h2>المخالفات المرورية</h2><select id="qff" style="max-width:190px"><option value="open" ${f0==='open'?'selected':''}>غير المسوّاة</option><option value="all" ${f0==='all'?'selected':''}>الكل</option></select><button class="btn" data-act="newFine">+ مخالفة جديدة</button></div>
+  <div class="kpis"><div class="kpi w"><b class="num">${money(unpaidAuth)}</b><span>لم تُدفع للجهة المختصة</span></div><div class="kpi w"><b class="num">${money(owed)}</b><span>مستحقة على العملاء</span></div><div class="kpi"><b>${S.fines.length}</b><span>كل المخالفات</span></div></div>
+  <div class="panel">${arr.length?`<table class="stack"><thead><tr><th>التاريخ</th><th>السيارة</th><th>النوع</th><th>المبلغ</th><th>يتحملها</th><th>الحالة</th><th></th></tr></thead><tbody>${arr.map(f=>`<tr><td class="num">${fmtD(f.date)}</td><td>${esc(carName(car(f.carId)))} <span class="note">${esc(car(f.carId).plate||'')}</span></td><td>${esc(f.desc||'')}</td><td class="num">${money(f.amount)}</td><td>${f.payer==='agency'?'الوكالة':esc(cust(f.customerId).name||'')}</td><td>${f.authPaid?'<span class="chip c-ok">دُفعت</span>':'<span class="chip c-b">لم تُدفع</span>'} ${fineOwed(f)?`<span class="chip c-w">على العميل ${money(fineOwed(f))}</span>`:''}</td><td><button class="btn s o" data-act="openFine" data-id="${esc(f.id)}">فتح</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">لا توجد مخالفات</div>'}
+  <p class="note">عند إدخال تاريخ المخالفة يحدد التطبيق تلقائياً العميل الذي كانت السيارة مؤجرة له في ذلك اليوم.</p></div>`}
+
+/* ---------- staff & payroll ---------- */
+function agentOpts(){const L=USERS.filter(u=>['staff','admin'].includes(u.role)).map(u=>[u.id,u.name||u.email]);S.staff.filter(s=>!s.userId&&s.active!==false).forEach(s=>L.push(['st:'+s.id,s.name+' (بدون حساب)']));return[['','—'],...L]}
+const isAgent=(st,a)=>!!a&&(a===st.userId||a==='st:'+st.id);
+function payroll(st,m){const inM=d=>(d||'').startsWith(m);
+  const bks=S.bookings.filter(b=>isAgent(st,b.agent)&&['active','returned'].includes(b.status)&&inM(b.start));const rentBase=bks.reduce((a,b)=>a+total(b),0);const commRent=Math.round(rentBase*N(st.commRentPct)/100);
+  const sales=S.stock.filter(x=>isAgent(st,x.agent)&&x.status==='sold'&&inM(x.saleDate));
+  const commSale=Math.round(sales.reduce((a,x)=>a+(st.commSaleType==='fixed'?N(st.commSale):st.commSaleType==='pctSale'?N(x.salePrice)*N(st.commSale)/100:st.commSaleType==='pctProfit'?Math.max(0,profit(x))*N(st.commSale)/100:0),0));
+  const ps=S.staffPays.filter(p=>p.staffId===st.id&&p.month===m);const sum=t=>ps.filter(p=>p.type===t).reduce((a,p)=>a+N(p.amt),0);
+  const salary=N(st.salary),bonus=sum('bonus'),deduct=sum('deduct'),adv=sum('advance'),paidS=sum('pay');
+  return{bks:bks.length,rentBase,commRent,sales:sales.length,commSale,salary,bonus,deduct,adv,paid:paidS,gross:salary+commRent+commSale+bonus-deduct,due:salary+commRent+commSale+bonus-deduct-adv-paidS,ps}}
+const STAFF_F=()=>[{k:'name',l:'الاسم',req:1},{k:'phone',l:'الهاتف'},{k:'job',l:'الوظيفة'},{k:'userId',l:'حسابه في التطبيق (لاحتساب عمولاته تلقائياً)',t:'select',opts:[['','بدون حساب'],...USERS.filter(u=>['staff','admin'].includes(u.role)).map(u=>[u.id,u.name||u.email])]},{k:'salary',l:'الراتب الشهري',t:'number'},{k:'commRentPct',l:'عمولة التأجير (% من قيمة الحجوزات)',t:'number'},{k:'commSaleType',l:'نوع عمولة المبيعات',t:'select',opts:[['none','بدون'],['fixed','مبلغ ثابت عن كل سيارة'],['pctSale','% من سعر البيع'],['pctProfit','% من ربح السيارة']]},{k:'commSale',l:'قيمة عمولة المبيعات (مبلغ أو %)',t:'number'},{k:'active',l:'موظف حالي',t:'check'}];
+function staffForm(x){form(x?'تعديل موظف':'موظف جديد',STAFF_F(),x?{...x,_del:'staff'}:{active:true,commSaleType:'none'},o=>{put('staff',{...(x||{}),...o,id:x?.id||uid()});close();toast('تم الحفظ')})}
+function staffPayForm(sid,type){const st=S.staff.find(x=>x.id===sid),m=q.pm||today().slice(0,7),r=payroll(st,m);const TL={pay:'دفع الراتب',advance:'سلفة',bonus:'مكافأة',deduct:'خصم'};
+  form(TL[type]+' — '+st.name+' ('+m+')',[{k:'amt',l:'المبلغ',t:'number',req:1},{k:'date',l:'التاريخ',t:'date',req:1},...(['pay','advance'].includes(type)?[{k:'method',l:'طريقة الدفع',t:'select',opts:MET.map(x=>[x,x])}]:[]),{k:'note',l:'ملاحظة',full:1}],{amt:type==='pay'?Math.max(0,r.due):'',date:today(),method:'نقداً'},o=>{if(o.amt<=0)return toast('أدخل مبلغاً');put('staffPays',{id:uid(),staffId:sid,month:m,type,...o,by:ME});close();toast('تم التسجيل')})}
+function vStaff(){const m=q.pm||today().slice(0,7);const list=S.staff.filter(s=>s.active!==false||q.pAll);const rows=list.map(st=>({st,r:payroll(st,m)}));
+  const tot=k=>rows.reduce((a,x)=>a+x.r[k],0);
+  return`<div class="bar"><h2>الموظفون والرواتب — ${esc(m)}</h2><input id="qpm" type="month" value="${esc(m)}" style="max-width:190px"><button class="btn" data-act="newStaff">+ موظف</button></div>
+  <div class="kpis"><div class="kpi"><b class="num">${money(tot('gross'))}</b><span>إجمالي المستحقات</span></div><div class="kpi hl"><b class="num">${money(tot('commRent')+tot('commSale'))}</b><span>منها عمولات</span></div><div class="kpi"><b class="num">${money(tot('paid')+tot('adv'))}</b><span>مدفوع وسلف</span></div><div class="kpi w"><b class="num">${money(tot('due'))}</b><span>المتبقي للدفع</span></div></div>
+  <div class="panel">${rows.length?`<table class="stack"><thead><tr><th>الموظف</th><th>الراتب</th><th>عمولة التأجير</th><th>عمولة المبيعات</th><th>مكافأة / خصم</th><th>سلف</th><th>مدفوع</th><th>المتبقي</th><th></th></tr></thead><tbody>${rows.map(({st,r})=>`<tr><td><b>${esc(st.name)}</b><div class="note">${esc(st.job||'')}${st.userId?'':' · بدون حساب'}</div></td><td class="num">${money(r.salary)}</td><td class="num">${money(r.commRent)} <span class="note">(${r.bks} حجز)</span></td><td class="num">${money(r.commSale)} <span class="note">(${r.sales} سيارة)</span></td><td class="num">${r.bonus?'+'+money(r.bonus):''} ${r.deduct?'−'+money(r.deduct):''}</td><td class="num">${money(r.adv)}</td><td class="num">${money(r.paid)}</td><td class="num ${r.due>0?'c-w':'c-ok'}"><b>${money(r.due)}</b></td><td class="acts"><button class="btn s" data-act="stPay" data-t="pay" data-id="${esc(st.id)}">دفع</button><button class="btn s o" data-act="stPay" data-t="advance" data-id="${esc(st.id)}">سلفة</button><button class="btn s o" data-act="stPay" data-t="bonus" data-id="${esc(st.id)}">مكافأة</button><button class="btn s o" data-act="stPay" data-t="deduct" data-id="${esc(st.id)}">خصم</button><button class="btn s o" data-act="stHist" data-id="${esc(st.id)}">السجل</button><button class="btn s o" data-act="editStaff" data-id="${esc(st.id)}">تعديل</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">أضف موظفيك لاحتساب رواتبهم وعمولاتهم.</div>'}
+  <p class="note">العمولات تُحسب تلقائياً من الحجوزات (التي بدأت هذا الشهر) والسيارات المباعة هذا الشهر المسجلة باسم الموظف. الدفع والسلف تظهر في الصندوق وتُخصم من الأرباح في التقارير. <label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="qpAll" ${q.pAll?'checked':''} style="width:18px;min-height:18px">إظهار الموظفين السابقين</label></p></div>`}
+function staffHist(sid){const st=S.staff.find(x=>x.id===sid),ps=S.staffPays.filter(p=>p.staffId===sid).sort((a,b)=>b.date.localeCompare(a.date));const TL={pay:'دفع راتب',advance:'سلفة',bonus:'مكافأة',deduct:'خصم'};
+  modal('سجل '+st.name,ps.length?`<div class="scroll"><table><thead><tr><th>الشهر</th><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>ملاحظة</th><th></th></tr></thead><tbody>${ps.map(p=>`<tr><td class="num">${esc(p.month)}</td><td class="num">${fmtD(p.date)}</td><td>${TL[p.type]}</td><td class="num">${money(p.amt)}</td><td>${esc(p.note||'')}</td><td><button class="btn s o" data-act="stPayDel" data-id="${esc(p.id)}">حذف</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">لا يوجد سجل</div>')}
 /* ---------- Excel export ---------- */
 let xlsxP=null;
 function loadXLSX(){return xlsxP||(xlsxP=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='vendor/xlsx.full.min.js';sc.onload=()=>ok(window.XLSX);sc.onerror=()=>{xlsxP=null;no()};document.head.appendChild(sc)}))}
@@ -794,6 +897,8 @@ async function exportXLSX(m){
   sh['المبيعات']=S.stock.filter(x=>x.status==='sold'&&inM(x.saleDate)).map(x=>({'السيارة':x.make+' '+x.model,'السنة':x.year,'الشاصي':x.vin,'المصدر':SRC[x.source],'المشتري':cust(x.buyerId).name,'تاريخ البيع':x.saleDate,'سعر البيع':N(x.salePrice),'التكلفة':cost(x),'الربح':profit(x),'المقبوض':sPaid(x),'المتبقي':sBal(x)}));
   sh['المخزون']=S.stock.filter(isOpen).map(x=>{const c=cc(x);return{'السيارة':x.make+' '+x.model,'السنة':x.year,'الشاصي':x.vin,'المصدر':SRC[x.source],'المرحلة':SSTL[x.status],'المورد':x.seller,'تاريخ الشراء':x.purchaseDate,'سعر الشراء':N(c.purchasePrice),'الشحن':N(c.shipping),'الجمارك':N(c.customs),'الإصلاح':N(c.repairs),'أخرى':N(c.otherCost),'السعر الشامل':N(c.landedPrice),'إجمالي التكلفة':cost(x),'المدفوع للموردين':costPaid(x),'المتبقي للموردين':costDue(x),'السعر المعروض':N(x.askPrice),'الوصول المتوقع':x.eta||''}});
   sh['مدفوعات الموردين']=S.stockCost.flatMap(c=>{const x=S.stock.find(y=>y.id===c.id)||{};return(c.costPays||[]).filter(p=>inM(p.date)).map(p=>({'التاريخ':p.date,'السيارة':(x.make||'')+' '+(x.model||''),'الشاصي':x.vin||'','البند':ITEML(p.item),'المبلغ':N(p.amt),'المستفيد':p.payee||'','الطريقة':p.method,'ملاحظة':p.note||''}))});
+  sh['المخالفات']=S.fines.filter(f=>inM(f.date)).map(f=>({'التاريخ':f.date,'السيارة':carName(car(f.carId))+' '+(car(f.carId).plate||''),'النوع':f.desc||'','المرجع':f.ref||'','المبلغ':N(f.amount),'يتحملها':f.payer==='agency'?'الوكالة':'العميل','العميل':cust(f.customerId).name||'','المحصّل من العميل':(f.custPays||[]).reduce((a,p)=>a+N(p.amt),0),'دُفعت للجهة':f.authPaid?f.authPaid.date:'لا'}));
+  sh['الرواتب']=S.staff.map(st=>{const r=payroll(st,m);return{'الموظف':st.name,'الراتب':r.salary,'عمولة التأجير':r.commRent,'عمولة المبيعات':r.commSale,'مكافآت':r.bonus,'خصومات':r.deduct,'سلف':r.adv,'مدفوع':r.paid,'المتبقي':r.due}});
   sh['المصاريف']=S.expenses.filter(e=>inM(e.date)).map(e=>({'التاريخ':e.date,'النوع':EXT[e.type]||e.type,'السيارة':e.carId?carName(car(e.carId))+' '+(car(e.carId).plate||''):'عام','المبلغ':N(e.amount),'الطريقة':e.method||'نقداً','ملاحظة':e.note||''}));
   sh['إغلاقات الصندوق']=S.cashClose.filter(c=>inM(c.date)).sort((a,b)=>a.date.localeCompare(b.date)).map(c=>({'اليوم':c.date,'الافتتاحي':N(c.opening),'المتوقع':N(c.expected),'المعدود':N(c.counted),'الفرق':N(c.diff),'ملاحظة':c.note||''}));
   sh['الأسطول']=S.cars.map(c=>{const r=S.bookings.filter(b=>b.carId===c.id).flatMap(b=>b.payments||[]).filter(p=>inM(p.date)).reduce((a,p)=>a+N(p.amt),0),e=S.expenses.filter(x=>x.carId===c.id&&inM(x.date)).reduce((a,x)=>a+N(x.amount),0);return{'السيارة':carName(c),'السنة':c.year,'اللوحة':c.plate,'الفئة':c.category,'السعر اليومي':N(c.daily),'العداد':N(c.km),'دخل الشهر':r,'مصاريف الشهر':e,'صافي الشهر':r-e,'انتهاء التأمين':c.insExp||''}});
@@ -870,6 +975,15 @@ document.addEventListener('click',e=>{
    phDel:()=>{const{k,id:i2}=photoCtx;const x=recOf(k,i2);const ph=[...(x.photos||[])];const [gone]=ph.splice(+a.dataset.i,1);if(ADMIN&&gone)SB.storage.from('photos').remove([gone]);put(colOf(k),{...x,photos:ph});photoModal(k,i2)},
    phCover:()=>{const{k,id:i2}=photoCtx;const x=recOf(k,i2);const ph=[...(x.photos||[])];const [p]=ph.splice(+a.dataset.i,1);ph.unshift(p);put(colOf(k),{...x,photos:ph});photoModal(k,i2)},
    moreNav,
+   waBk:()=>waBooking(id),waSt:()=>waStock(id),
+   waFine:()=>{const f=S.fines.find(x=>x.id===id),c=cust(f.customerId);waMenu(c.name,c.phone,[['إشعار بمخالفة',`مرحباً ${c.name}، وصلتنا مخالفة مرورية على السيارة ${carName(car(f.carId))} ${car(f.carId).plate||''} بتاريخ ${fmtD(f.date)} خلال فترة إيجارك${f.desc?' ('+f.desc+')':''}، بمبلغ ${money(f.amount)}. المتبقي عليك: ${money(fineOwed(f))}. يرجى التواصل معنا لتسويتها.`]])},
+   files:()=>filesModal(a.dataset.col,id),fileOpen:()=>openFile(a.dataset.p),
+   fileDel:()=>{const{col,id:i2}=fileCtx,p=a.dataset.p;ask('حذف هذا المستند نهائياً؟',async()=>{await SB.storage.from('files').remove([p]);const x=S[col].find(y=>y.id===i2);await put(col,{...x,files:(x.files||[]).filter(f=>f.path!==p)});filesModal(col,i2)},'حذف')},
+   newFine:()=>fineForm(null,id),editFine:()=>fineForm(S.fines.find(x=>x.id===id)),openFine:()=>openFine(id),
+   fineColl:()=>{const f=S.fines.find(x=>x.id===id);form('تحصيل المخالفة من العميل',[{k:'amt',l:'المبلغ',t:'number',req:1},{k:'date',l:'التاريخ',t:'date',req:1},{k:'method',l:'طريقة الدفع',t:'select',opts:MET.map(m=>[m,m])}],{amt:fineOwed(f),date:today(),method:'نقداً'},o=>{if(o.amt<=0||o.amt>fineOwed(f))return toast('المبلغ غير صحيح');put('fines',{...f,custPays:[...(f.custPays||[]),{id:uid(),...o,by:ME}]});toast('سُجّل التحصيل');openFine(id)})},
+   fineAuth:()=>{const f=S.fines.find(x=>x.id===id);form('دفع المخالفة للجهة المختصة',[{k:'date',l:'تاريخ الدفع',t:'date',req:1},{k:'method',l:'طريقة الدفع',t:'select',opts:MET.map(m=>[m,m])}],{date:today(),method:'نقداً'},o=>{put('fines',{...f,authPaid:{...o,by:ME}});toast('سُجّل الدفع');openFine(id)})},
+   newStaff:()=>staffForm(),editStaff:()=>staffForm(S.staff.find(x=>x.id===id)),stPay:()=>staffPayForm(id,a.dataset.t),stHist:()=>staffHist(id),
+   stPayDel:()=>ask('حذف هذا السجل؟',()=>{del('staffPays',id);close();toast('حُذف')},'حذف'),
    costPay:()=>costPayForm(id),
    costPayDel:()=>ask('حذف دفعة التكاليف هذه؟',()=>{const x=S.stock.find(y=>y.id===id),xc=cc(x);saveStock({...x,costPays:(xc.costPays||[]).filter(p=>p.id!==a.dataset.p)});toast('حُذفت');openStock(id)},'حذف'),
    sWithdraw:()=>withdrawForm(id),
@@ -892,12 +1006,14 @@ document.addEventListener('click',e=>{
    demo
   })[act]?.();
 });
-function expForm(x,carId){const F=[{k:'type',l:'النوع',t:'select',opts:Object.entries(EXT)},{k:'carId',l:'السيارة',t:'select',opts:[['','عام (غير مرتبط بسيارة)'],...S.cars.map(c=>[c.id,carName(c)+' — '+c.plate])]},{k:'amount',l:'المبلغ',t:'number',req:1},{k:'date',l:'التاريخ',t:'date',req:1},{k:'method',l:'طريقة الدفع',t:'select',opts:MET.map(m=>[m,m])},{k:'nextDue',l:'تذكير بالموعد القادم (اختياري)',t:'date'},{k:'note',l:'ملاحظة',t:'textarea',full:1}];
-  form(x?'تعديل مصروف':'مصروف جديد',F,x?{...x,_del:'expenses'}:{date:today(),type:'maintenance',method:'نقداً',carId:carId||''},o=>{put('expenses',{...(x||{}),...o,id:x?.id||uid(),done:false,by:x?.by||ME});close();toast('تم الحفظ')})}
+function expForm(x,carId){const F=[{k:'type',l:'النوع',t:'select',opts:Object.entries(EXT)},{k:'carId',l:'السيارة',t:'select',opts:[['','عام (غير مرتبط بسيارة)'],...S.cars.map(c=>[c.id,carName(c)+' — '+c.plate])]},{k:'amount',l:'المبلغ',t:'number',req:1},{k:'date',l:'التاريخ',t:'date',req:1},{k:'method',l:'طريقة الدفع',t:'select',opts:MET.map(m=>[m,m])},{k:'km',l:'عداد الكيلومترات وقت الصيانة',t:'number'},{k:'nextDue',l:'تذكير بالموعد القادم (اختياري)',t:'date'},{k:'note',l:'ملاحظة',t:'textarea',full:1}];
+  form(x?'تعديل مصروف':'مصروف جديد',F,x?{...x,_del:'expenses'}:{date:today(),type:'maintenance',method:'نقداً',carId:carId||''},o=>{put('expenses',{...(x||{}),...o,id:x?.id||uid(),done:false,by:x?.by||ME});const c=S.cars.find(y=>y.id===o.carId);if(c&&['oil','maintenance'].includes(o.type)&&can('rental')){const km=N(o.km)||N(c.km);const n={...c,km:Math.max(N(c.km),km)};if(o.type==='oil')n.oilLastKm=km;else n.svcLastKm=km;put('cars',n)}close();toast('تم الحفظ')})}
 document.addEventListener('input',e=>{const m={qb:'b',qf:'f',qc:'c',qs:'s'}[e.target.id];if(m){q[m]=e.target.value;render()}});
-document.addEventListener('change',e=>{const m={qbf:'bf',qem:'em',qrm:'rm',qsf:'sf',qcd:'cd'}[e.target.id];if(m){q[m]=e.target.value;render()}
+document.addEventListener('change',e=>{const m={qbf:'bf',qem:'em',qrm:'rm',qsf:'sf',qcd:'cd',qff:'ff',qpm:'pm'}[e.target.id];if(m){q[m]=e.target.value;render()}
   if(e.target.dataset.uperm){const uid2=e.target.dataset.uperm;const perms=[...document.querySelectorAll(`[data-uperm="${CSS.escape(uid2)}"]:checked`)].map(i=>i.value);SB.from('profiles').update({perms}).eq('id',uid2).then(({error})=>{if(error)toast('تعذّر الحفظ: '+errMsg(error));else{toast('تم تحديث الأقسام');loadUsers()}});return}
   if(e.target.dataset.urole){const uid2=e.target.dataset.urole,role=e.target.value;SB.from('profiles').update({role}).eq('id',uid2).then(({error})=>{if(error)toast('تعذّر التغيير: '+errMsg(error));else{toast('تم تغيير الصلاحية');loadUsers().then(render)}});return}
+  if(e.target.id==='qpAll'){q.pAll=e.target.checked;render();return}
+  if(e.target.id==='fileUp'&&e.target.files.length){uploadFile(e.target.files[0]);return}
   if(e.target.id==='phUp'&&e.target.files.length){uploadPhotos(e.target.files);return}
   if(e.target.id==='restore'){const f=e.target.files[0];if(!f)return;f.text().then(t=>{let j;try{j=JSON.parse(t)}catch(x){return toast('ملف غير صالح')}ask('استعادة النسخة ستضيف/تستبدل السجلات الموجودة بنفس المعرّف. متابعة؟',()=>{COLS.forEach(c=>(j[c]||[]).forEach(r=>r&&r.id&&put(c,r)));if(j.settings){Object.assign(S.settings,j.settings);putSettings()}toast('تمت الاستعادة')},'استعادة')})}});
 document.addEventListener('submit',e=>{if(e.target.id==='authf'){e.preventDefault();authSubmit()}});
