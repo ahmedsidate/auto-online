@@ -1,5 +1,5 @@
 // AUTO ONLINE service worker: caches the app shell so it opens fast and offline.
-const V = 'ao-v1';
+const V = 'ao-v2';
 const SHELL = ['./', 'index.html', 'manifest.json', 'vendor/supabase.js', 'vendor/xlsx.full.min.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {

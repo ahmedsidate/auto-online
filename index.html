@@ -129,6 +129,8 @@ th{font-size:13px;color:var(--mut);font-weight:600;background:var(--pale)}
 .stp b{display:block;font-size:24px;color:var(--ink)}
 .stp.on{border-color:var(--pri);background:var(--card)}
 .car .pic img{width:100%;height:100%;object-fit:cover}
+.perms{display:flex;flex-wrap:wrap;gap:4px 14px}.perms label{display:flex;align-items:center;gap:6px;font-size:14px;min-height:36px}.perms input{width:20px;min-height:20px}
+.ship{background:var(--pale);border-radius:12px;padding:12px 14px}.tlog{margin:10px 0 0;padding-inline-start:20px;font-size:14px}.tlog li{margin:4px 0}
 .closed{border-color:var(--pri);background:var(--pale)}
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}.thumbs figure{margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}.thumbs img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}.thumbs figcaption{display:flex;gap:4px;padding:6px;justify-content:space-between;align-items:center}
 .gal img{width:100%;max-height:65vh;object-fit:contain;border-radius:10px;background:#000}
@@ -182,7 +184,11 @@ const money=v=>N(v).toLocaleString('ar-EG-u-nu-latn',{maximumFractionDigits:0})+
 
 /* ---------- storage (Supabase) ---------- */
 const SB=window.supabase.createClient('https://syajmwbxzjbyeitchzas.supabase.co','sb_publishable_F75SvLmrzum_FhIaeftJug_5eooHqki',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-let PROFILE=null,USERS=[],chan=null;
+let PROFILE=null,USERS=[],chan=null,PERMS=[];
+const can=p=>ADMIN||PERMS.includes(p);
+const PERM_LIST=[['rental','التأجير (الحجوزات والأسطول)'],['trade','البيع والشراء والاستيراد'],['customers','العملاء'],['cash','الصندوق'],['expenses','المصاريف']];
+const TAB_PERM={bookings:'rental',fleet:'rental',trade:'trade',cash:'cash',expenses:'expenses'};
+const tabOk=k=>k==='customers'?(can('customers')||can('rental')||can('trade')):!TAB_PERM[k]||can(TAB_PERM[k]);
 const CK='ao-cache-v1';
 let cacheT;function saveCache(){clearTimeout(cacheT);cacheT=setTimeout(()=>{try{localStorage.setItem(CK+ME,JSON.stringify(Object.fromEntries([...COLS.map(c=>[c,S[c]]),['settings',S.settings]])))}catch(e){}},500)}
 function loadCache(){try{const j=JSON.parse(localStorage.getItem(CK+ME)||'null');if(j){COLS.forEach(c=>S[c]=j[c]||[]);Object.assign(S.settings,j.settings||{});return true}}catch(e){}return false}
@@ -202,7 +208,7 @@ function applyRow(r,gone){if(!r)return;if(r.col==='config'){if(r.id==='settings'
   if(gone){if(i>=0)S[r.col].splice(i,1)}else{const d={...r.data,id:r.id};if(i>=0)S[r.col][i]=d;else S[r.col].push(d)}}
 async function loadAll(){const rows=[];for(let f=0;;f+=1000){const{data,error}=await SB.from('docs').select('col,id,data').range(f,f+999);if(error)throw error;rows.push(...data);if(data.length<1000)break}
   COLS.forEach(c=>S[c]=[]);rows.forEach(r=>applyRow(r));saveCache()}
-async function loadUsers(){const{data}=await SB.from('profiles').select('id,name,email,role,created_at').order('created_at');USERS=data||[];USERS.forEach(u=>NM[u.id]=u.name||u.email||'مستخدم')}
+async function loadUsers(){const{data}=await SB.from('profiles').select('id,name,email,role,perms,created_at').order('created_at');USERS=data||[];USERS.forEach(u=>NM[u.id]=u.name||u.email||'مستخدم')}
 function setSync(t){$('#sync').textContent=t}
 function hdr(){const on=!!PROFILE&&['staff','admin'].includes(PROFILE.role);$('#role').hidden=!PROFILE;$('#role').textContent=PROFILE?((PROFILE.name||PROFILE.email)+' · '+({admin:'مدير',staff:'موظف'}[PROFILE.role]||'بانتظار الموافقة')):'';$('#out').hidden=!PROFILE;document.body.classList.toggle('auth',!on)}
 
@@ -232,14 +238,14 @@ async function enter(user){
   if(!PROFILE){authView('تعذّر تحميل الحساب');return}
   try{localStorage.setItem('ao-prof',JSON.stringify(PROFILE))}catch(e){}
   if(!['staff','admin'].includes(PROFILE.role))return pendingView();
-  ADMIN=PROFILE.role==='admin';hdr();
+  ADMIN=PROFILE.role==='admin';PERMS=PROFILE.perms||[];hdr();
   if(loadCache())render();
   setSync('جارٍ التحميل…');
   try{await Promise.all([loadAll(),loadUsers()]);setSync('متزامن ✓')}catch(e){setSync(navigator.onLine?'خطأ في التحميل':'بدون اتصال — بيانات محفوظة')}
   started=true;render();
   if(chan)SB.removeChannel(chan);
   chan=SB.channel('docs-sync').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{if(p.eventType==='DELETE')applyRow(p.old,true);else applyRow(p.new);saveCache();if(!$('#ov').classList.contains('on')||true)render()})
-    .on('postgres_changes',{event:'*',schema:'public',table:'profiles'},()=>loadUsers().then(()=>{const me=USERS.find(u=>u.id===ME);if(me&&me.role!==PROFILE.role){PROFILE=me;enter({id:ME})}else render()}))
+    .on('postgres_changes',{event:'*',schema:'public',table:'profiles'},()=>loadUsers().then(()=>{const me=USERS.find(u=>u.id===ME);if(me&&(me.role!==PROFILE.role||String(me.perms)!==String(PROFILE.perms))){PROFILE=me;COLS.forEach(c=>S[c]=[]);enter({id:ME})}else render()}))
     .subscribe(st=>setSync(st==='SUBSCRIBED'?'متزامن ✓':st==='CHANNEL_ERROR'||st==='TIMED_OUT'?'انقطع الاتصال…':''));
 }
 async function boot(){
@@ -285,8 +291,8 @@ const ALLTABS=[['home','الرئيسية'],['bookings','الحجوزات'],['fle
 const ADMIN_TABS=['reports','settings'];
 let TABS=ALLTABS;
 const BNAV=['home','bookings','trade','cash'];
-function renderTabs(){TABS=ALLTABS.filter(t=>ADMIN||!ADMIN_TABS.includes(t[0]));if(!TABS.some(t=>t[0]===view))view='home';$('#tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" aria-current="${view===k}">${ico(k)}${l}</button>`).join('');
-  $('#bnav').innerHTML=BNAV.map(k=>`<button data-tab="${k}" aria-current="${view===k}">${ico(k)}${k==='trade'?'التجارة':TABS.find(t=>t[0]===k)[1]}</button>`).join('')+`<button data-act="moreNav" aria-current="${!BNAV.includes(view)}">${ico('more')}المزيد</button>`}
+function renderTabs(){TABS=ALLTABS.filter(t=>(ADMIN||!ADMIN_TABS.includes(t[0]))&&tabOk(t[0]));if(!TABS.some(t=>t[0]===view))view='home';$('#tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" aria-current="${view===k}">${ico(k)}${l}</button>`).join('');
+  $('#bnav').innerHTML=TABS.map(t=>t[0]).filter(k=>k!=='settings'&&k!=='reports').slice(0,4).map(k=>`<button data-tab="${k}" aria-current="${view===k}">${ico(k)}${k==='trade'?'التجارة':TABS.find(t=>t[0]===k)[1]}</button>`).join('')+`<button data-act="moreNav" aria-current="${!TABS.slice(0,4).some(t=>t[0]===view)}">${ico('more')}المزيد</button>`}
 function moreNav(){modal('الأقسام',`<div class="more">${TABS.map(([k,l])=>`<button data-tab="${k}" aria-current="${view===k}">${ico(k)}${l}</button>`).join('')}</div>`)}
 function render(){
   if(!PROFILE||!['staff','admin'].includes(PROFILE.role))return;
@@ -332,19 +338,24 @@ function vHome(){
   const ret=S.bookings.filter(b=>b.status==='active'&&b.end<=t);
   const empty=!S.cars.length&&!S.bookings.length&&!S.stock.length;
   const list=(arr,btn)=>arr.length?`<table class="stack"><thead><tr><th>الحجز</th><th>العميل</th><th>السيارة</th><th>التاريخ</th><th></th></tr></thead><tbody>${arr.map(b=>`<tr><td>${esc(b.no)} ${stChip(b)}</td><td>${esc(cust(b.customerId).name)}</td><td>${esc(carName(car(b.carId)))}</td><td class="num">${fmtD(btn==='out'?b.start:b.end)}</td><td><button class="btn s" data-act="${btn}" data-id="${esc(b.id)}">${btn==='out'?'تسليم':'استلام'}</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">لا شيء اليوم</div>';
+  const R=can('rental'),T=can('trade');
+  const ships=S.stock.filter(x=>['ordered','shipping','port'].includes(x.status)).sort((a,b)=>(a.eta||'9').localeCompare(b.eta||'9'));
+  const shipPanel=T&&ships.length?`<div class="panel"><h3>شحنات الاستيراد القادمة</h3><table class="stack"><thead><tr><th>السيارة</th><th>الشركة / رقم التتبع</th><th>المرحلة</th><th>الوصول</th><th></th></tr></thead><tbody>${ships.map(x=>`<tr><td><b>${esc(x.make+' '+x.model)}</b> ${esc(x.year||'')}</td><td>${esc(carrierName(x))} <span class="num note">${esc(x.trackNo||'')}</span></td><td>${sChip(x)}</td><td>${etaChip(x)}</td><td><button class="btn s o" data-st="${esc(x.id)}">فتح</button></td></tr>`).join('')}</tbody></table></div>`:'';
+  if(!R)return`<div class="bar"><h2>مرحباً ${esc(PROFILE.name||'')}</h2>${T?'<button class="btn" data-act="newStock">+ سيارة جديدة</button>':''}</div>
+  ${T?`<div class="kpis"><div class="kpi hl"><b>${S.stock.filter(x=>x.status==='ready').length}</b><span>معروضة للبيع</span></div><div class="kpi"><b>${ships.length}</b><span>استيراد في الطريق</span></div><div class="kpi w"><b>${ships.filter(x=>x.eta&&x.eta<today()&&x.status==='shipping').length}</b><span>تجاوزت موعد الوصول</span></div></div>`:''}${shipPanel||(T?'':'<div class="panel empty">اختر قسماً من القائمة.</div>')}`;
   return`<div class="bar"><h2>${avail} سيارة متاحة الآن من أصل ${S.cars.length}</h2><button class="btn" data-act="newBooking">+ حجز جديد</button></div>
-  ${empty?`<div class="panel"><h3>ابدأ بإضافة أسطولك</h3><p class="note">لا توجد بيانات بعد. أضف أول سيارة للتأجير أو للبيع، ثم سجّل العملاء والحجوزات.</p><div class="acts"><button class="btn" data-act="newCar">+ إضافة سيارة</button><button class="btn o" data-act="newStock">+ سيارة للبيع / الاستيراد</button></div></div>`:''}
+  ${empty?`<div class="panel"><h3>ابدأ بإضافة أسطولك</h3><p class="note">لا توجد بيانات بعد. أضف أول سيارة للتأجير أو للبيع، ثم سجّل العملاء والحجوزات.</p><div class="acts"><button class="btn" data-act="newCar">+ إضافة سيارة</button>${T?'<button class="btn o" data-act="newStock">+ سيارة للبيع / الاستيراد</button>':''}</div></div>`:''}
   <div class="kpis">
    <div class="kpi hl"><b>${avail}</b><span>متاحة للتأجير</span></div>
    <div class="kpi"><b>${active.length}</b><span>مؤجَّرة حالياً</span></div>
    <div class="kpi ${ret.length?'w':''}"><b>${ret.length}</b><span>إرجاع مستحق/متأخر</span></div>
    <div class="kpi"><b class="num">${money(rev)}</b><span>مقبوضات هذا الشهر</span></div>
    <div class="kpi ${out?'w':''}"><b class="num">${money(out)}</b><span>غير مسدد (تأجير)</span></div>
-   <div class="kpi hl"><b>${S.stock.filter(x=>x.status==='ready').length}</b><span>سيارات معروضة للبيع</span></div>
-   <div class="kpi"><b>${S.stock.filter(x=>['ordered','shipping','port'].includes(x.status)).length}</b><span>استيراد في الطريق</span></div>
+   ${T?`<div class="kpi hl"><b>${S.stock.filter(x=>x.status==='ready').length}</b><span>سيارات معروضة للبيع</span></div>
+   <div class="kpi"><b>${ships.length}</b><span>استيراد في الطريق</span></div>`:''}
   </div>
   <div class="panel"><h3>إشغال الأسطول — 14 يوماً</h3>${timeline()}</div>
-  <div class="cols"><div class="panel"><h3>تسليم مستحق اليوم</h3>${list(pick,'out')}</div><div class="panel"><h3>إرجاع مستحق أو متأخر</h3>${list(ret,'in')}</div></div>`;
+  <div class="cols"><div class="panel"><h3>تسليم مستحق اليوم</h3>${list(pick,'out')}</div><div class="panel"><h3>إرجاع مستحق أو متأخر</h3>${list(ret,'in')}</div></div>${shipPanel}`;
 }
 
 function vBookings(){
@@ -422,8 +433,8 @@ function vSettings(){
    <label>العملة (فرنسي/رمز)<input id="s_curFr" value="${esc(s.curFr)}"></label>
    <label class="full">شروط العقد<textarea id="s_terms" rows="4">${esc(s.terms)}</textarea></label>
   </div><div class="acts" style="margin-top:14px"><button class="btn" data-act="saveSettings">حفظ الإعدادات</button></div></div>
-  <div class="panel"><h3>المستخدمون والصلاحيات</h3><p class="note">يُنشئ كل موظف حسابه من شاشة الدخول («موظف جديد؟»)، ثم تمنحه الصلاحية هنا. <b>الموظف</b> لا يرى التكاليف والأرباح والتقارير ولا يحذف ولا يغلق الصندوق. <b>المدير</b> يرى ويفعل كل شيء.</p>
-  <table class="stack"><thead><tr><th>الاسم</th><th>البريد</th><th>الصلاحية</th></tr></thead><tbody>${USERS.map(u=>`<tr><td><b>${esc(u.name||'—')}</b>${u.role==='pending'?' <span class="chip c-w">جديد — بانتظار الموافقة</span>':''}</td><td dir="ltr" style="text-align:start">${esc(u.email)}</td><td>${u.id===ME?'<span class="chip">مدير (أنت)</span>':`<select data-urole="${esc(u.id)}" style="max-width:200px">${[['pending','بانتظار الموافقة'],['staff','موظف'],['admin','مدير'],['disabled','موقوف']].map(([v,l])=>`<option value="${v}" ${u.role===v?'selected':''}>${l}</option>`).join('')}</select>`}</td></tr>`).join('')}</tbody></table></div>
+  <div class="panel"><h3>المستخدمون والصلاحيات</h3><p class="note">يُنشئ كل موظف حسابه من شاشة الدخول («موظف جديد؟»)، ثم تمنحه الصلاحية هنا وتختار الأقسام التي يراها. <b>الموظف</b> لا يرى إلا الأقسام المحددة له، ولا يرى التكاليف والأرباح والتقارير، ولا يحذف ولا يغلق الصندوق. <b>المدير</b> يرى ويفعل كل شيء. الحماية مطبقة في قاعدة البيانات نفسها.</p>
+  <table class="stack"><thead><tr><th>الاسم</th><th>البريد</th><th>الصلاحية</th><th>الأقسام المسموحة</th></tr></thead><tbody>${USERS.map(u=>`<tr><td><b>${esc(u.name||'—')}</b>${u.role==='pending'?' <span class="chip c-w">جديد — بانتظار الموافقة</span>':''}</td><td dir="ltr" style="text-align:start">${esc(u.email)}</td><td>${u.id===ME?'<span class="chip">مدير (أنت)</span>':`<select data-urole="${esc(u.id)}" style="max-width:200px">${[['pending','بانتظار الموافقة'],['staff','موظف'],['admin','مدير'],['disabled','موقوف']].map(([v,l])=>`<option value="${v}" ${u.role===v?'selected':''}>${l}</option>`).join('')}</select>`}</td><td>${u.role==='staff'?`<div class="perms">${PERM_LIST.map(([p,l])=>`<label><input type="checkbox" data-uperm="${esc(u.id)}" value="${p}" ${(u.perms||[]).includes(p)?'checked':''}>${l}</label>`).join('')}</div>`:u.role==='admin'?'<span class="note">كل الأقسام</span>':'<span class="note">—</span>'}</td></tr>`).join('')}</tbody></table></div>
   <div class="panel"><h3>سجل التعديلات</h3><p class="note">كل إضافة وتعديل وحذف يُسجَّل تلقائياً مع اسم من قام به.</p><div id="auditBox"><button class="btn o" data-act="audit">عرض آخر 100 تعديل</button></div></div>
   <div class="panel"><h3>تثبيت التطبيق على الهاتف</h3><p><b>أندرويد (Chrome):</b> القائمة ⋮ ← «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».<br><b>آيفون (Safari):</b> زر المشاركة ← «إضافة إلى الشاشة الرئيسية».<br><b>الحاسوب (Chrome / Edge):</b> أيقونة التثبيت في شريط العنوان.</p></div>
   <div class="panel"><h3>النسخ الاحتياطي</h3><p class="note">البيانات محفوظة في قاعدة بيانات Supabase ومتزامنة بين كل الأجهزة. خذ نسخة احتياطية شهرياً للاحتياط.</p><div class="acts"><button class="btn o" data-act="backup">تنزيل نسخة احتياطية (JSON)</button><label class="btn o" style="display:inline-flex;align-items:center">استعادة من ملف<input type="file" id="restore" accept=".json" hidden></label></div></div>`;
@@ -582,12 +593,13 @@ const sPaid=x=>(x.payments||[]).reduce((a,p)=>a+N(p.amt),0);
 const sBal=x=>x.status==='sold'?N(x.salePrice)-sPaid(x):0;
 const profit=x=>x.source==='consign'?N(cc(x).commission)-cost(x):N(x.salePrice)-cost(x);
 const sChip=x=>`<span class="chip ${SSTC[x.status]||''}">${SSTL[x.status]||''}</span>`;
+const CARRIERS=[['grimaldi','Grimaldi','https://gnet.grimaldi-eservice.com',false],['maersk','Maersk','https://www.maersk.com/tracking/{n}',true],['msc','MSC','https://www.msc.com/en/track-a-shipment',false],['cmacgm','CMA CGM','https://www.cma-cgm.com/ebusiness/tracking',false],['hapag','Hapag-Lloyd','https://www.hapag-lloyd.com/en/online-business/track/track-by-container-solution.html',false],['other','أخرى (اكتب رابط التتبع)','',false]];
 const STOCK_F=[{k:'source',l:'مصدر السيارة',t:'select',opts:Object.entries(SRC)},{k:'status',l:'المرحلة',t:'select',opts:SST.filter(x=>x[0]!=='sold')},
  {k:'make',l:'الماركة',req:1},{k:'model',l:'الطراز',req:1},{k:'year',l:'سنة الصنع',t:'number'},{k:'vin',l:'رقم الشاصي (VIN)'},{k:'color',l:'اللون'},{k:'km',l:'الكيلومترات',t:'number'},
  {k:'fuel',l:'الوقود',t:'select',opts:[['بنزين','بنزين'],['ديزل','ديزل'],['هجين','هجين'],['كهرباء','كهرباء']]},{k:'gear',l:'ناقل الحركة',t:'select',opts:[['أوتوماتيك','أوتوماتيك'],['يدوي','يدوي']]},
  {k:'origin',l:'بلد الشراء / المنشأ'},{k:'seller',l:'البائع / المورد / صاحب السيارة'},{k:'sellerPhone',l:'هاتف البائع'},{k:'purchaseDate',l:'تاريخ الشراء',t:'date'},
  {k:'purchasePrice',l:'سعر الشراء',t:'number'},{k:'shipping',l:'تكلفة الشحن',t:'number'},{k:'customs',l:'الجمارك والتخليص',t:'number'},{k:'repairs',l:'إصلاح وتجهيز',t:'number'},{k:'otherCost',l:'تكاليف أخرى',t:'number'},
- {k:'eta',l:'موعد الوصول المتوقع',t:'date'},{k:'askPrice',l:'سعر البيع المعروض',t:'number'},{k:'commission',l:'العمولة (للبيع بالعمولة)',t:'number'},{k:'notes',l:'ملاحظات',t:'textarea',full:1}];
+ {k:'carrier',l:'شركة الشحن',t:'select',opts:[['','—'],...CARRIERS.map(c=>[c[0],c[1]])]},{k:'trackNo',l:'رقم التتبع (حاوية / بوليصة / حجز)'},{k:'carrierOther',l:'اسم الشركة (إن اخترت أخرى)'},{k:'trackUrl',l:'رابط صفحة التتبع (إن اخترت أخرى)'},{k:'portFrom',l:'ميناء الشحن'},{k:'portTo',l:'ميناء الوصول',d:'نواكشوط'},{k:'vessel',l:'اسم السفينة'},{k:'etd',l:'تاريخ الإبحار',t:'date'},{k:'eta',l:'موعد الوصول المتوقع',t:'date'},{k:'askPrice',l:'سعر البيع المعروض',t:'number'},{k:'commission',l:'العمولة (للبيع بالعمولة)',t:'number'},{k:'notes',l:'ملاحظات',t:'textarea',full:1}];
 function stockForm(x){const F=STOCK_F.filter(f=>(x?.status!=='sold'||f.k!=='status')&&(ADMIN||!COSTK.includes(f.k)));form(x?'تعديل سيارة':'إضافة سيارة للتجارة',F,x?{...cc(x),_del:ADMIN?'stock':''}:{source:'import',status:'ordered',purchaseDate:today()},o=>{saveStock({...(x||{}),...o,id:x?.id||uid(),created:x?.created||today(),by:x?.by||ME});close();toast('تم الحفظ')})}
 function vTrade(){
   const f=q.sf||'open',s=(q.s||'').trim(),m=today().slice(0,7);
@@ -603,8 +615,25 @@ function vTrade(){
   return`<div class="bar"><h2>بيع وشراء واستيراد السيارات</h2><input id="qs" class="search" placeholder="بحث بالماركة أو الشاصي أو المشتري" value="${esc(s)}"><select id="qsf" style="max-width:170px">${[['open','غير المباعة'],...SST,['all','الكل']].map(([v,l])=>`<option value="${v}" ${f===v?'selected':''}>${l}</option>`).join('')}</select><button class="btn" data-act="newStock">+ سيارة جديدة</button></div>
   <div class="kpis"><div class="kpi hl"><b>${unsold.filter(x=>x.status==='ready').length}</b><span>معروضة للبيع</span></div><div class="kpi"><b>${transit}</b><span>في الطريق أو الجمارك</span></div>${ADMIN?`<div class="kpi"><b class="num">${money(capital)}</b><span>رأس مال في المخزون</span></div><div class="kpi ${mp<0?'w':'hl'}"><b class="num">${money(mp)}</b><span>ربح المبيعات هذا الشهر</span></div>`:''}<div class="kpi ${owed?'w':''}"><b class="num">${money(owed)}</b><span>أقساط/مبالغ على المشترين</span></div></div>
   <div class="steps">${steps}</div>
-  <div class="panel">${arr.length?`<table class="stack"><thead><tr><th>السيارة</th><th>المصدر</th><th>المرحلة</th>${ADMIN?'<th>التكلفة</th>':''}<th>السعر</th>${ADMIN?'<th>الربح</th>':''}<th>المشتري / المتبقي</th><th></th></tr></thead><tbody>${arr.map(x=>`<tr><td><b>${esc(x.make+' '+x.model)} ${esc(x.year||'')}</b><div class="note">${esc(x.color||'')} ${x.vin?'· '+esc(x.vin):''}</div></td><td>${esc(SRC[x.source]||'')}${x.origin?' <span class="note">'+esc(x.origin)+'</span>':''}</td><td>${sChip(x)}${x.eta&&['ordered','shipping','port'].includes(x.status)?`<div class="note">الوصول ${fmtD(x.eta)}</div>`:''}</td>${ADMIN?`<td class="num">${money(cost(x))}</td>`:''}<td class="num">${money(x.status==='sold'?x.salePrice:x.askPrice)}</td>${ADMIN?`<td class="num ${x.status==='sold'?(profit(x)>=0?'c-ok':'c-b'):'note'}">${x.status==='sold'?money(profit(x)):(x.source==='consign'?'عمولة '+money(cc(x).commission):money(N(x.askPrice)-cost(x))+' متوقع')}</td>`:''}<td>${x.buyerId?esc(cust(x.buyerId).name):''}${sBal(x)>0?`<div class="c-w num">${money(sBal(x))}</div>`:''}</td><td><button class="btn s o" data-st="${esc(x.id)}">فتح</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">لا توجد سيارات في هذه المرحلة</div>'}</div>`;
+  <div class="panel">${arr.length?`<table class="stack"><thead><tr><th>السيارة</th><th>المصدر</th><th>المرحلة</th>${ADMIN?'<th>التكلفة</th>':''}<th>السعر</th>${ADMIN?'<th>الربح</th>':''}<th>المشتري / المتبقي</th><th></th></tr></thead><tbody>${arr.map(x=>`<tr><td><b>${esc(x.make+' '+x.model)} ${esc(x.year||'')}</b><div class="note">${esc(x.color||'')} ${x.vin?'· '+esc(x.vin):''}</div></td><td>${esc(SRC[x.source]||'')}${x.origin?' <span class="note">'+esc(x.origin)+'</span>':''}</td><td>${sChip(x)}${['ordered','shipping','port'].includes(x.status)?`<div>${etaChip(x)}</div>`:''}</td>${ADMIN?`<td class="num">${money(cost(x))}</td>`:''}<td class="num">${money(x.status==='sold'?x.salePrice:x.askPrice)}</td>${ADMIN?`<td class="num ${x.status==='sold'?(profit(x)>=0?'c-ok':'c-b'):'note'}">${x.status==='sold'?money(profit(x)):(x.source==='consign'?'عمولة '+money(cc(x).commission):money(N(x.askPrice)-cost(x))+' متوقع')}</td>`:''}<td>${x.buyerId?esc(cust(x.buyerId).name):''}${sBal(x)>0?`<div class="c-w num">${money(sBal(x))}</div>`:''}</td><td><button class="btn s o" data-st="${esc(x.id)}">فتح</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">لا توجد سيارات في هذه المرحلة</div>'}</div>`;
 }
+
+const carrierName=x=>{const c=CARRIERS.find(c=>c[0]===x.carrier);return c?(c[0]==='other'?(x.carrierOther||'أخرى'):c[1]):''};
+function trackUrl(x){const c=CARRIERS.find(c=>c[0]===x.carrier);if(!c)return'';if(c[0]==='other')return/^https:\/\//.test(x.trackUrl||'')?x.trackUrl:'';return c[3]?c[2].replace('{n}',encodeURIComponent(x.trackNo||'')):c[2]}
+function etaChip(x){if(!x.eta)return'<span class="note">—</span>';const d=diffD(today(),x.eta);
+  if(x.status==='port')return`<span class="chip c-ok">وصلت ${fmtD(x.arrived||x.eta)}</span>`;
+  return d>0?`<span class="chip c-p">بعد ${d} يوم · ${fmtD(x.eta)}</span>`:d===0?'<span class="chip c-w">تصل اليوم</span>':`<span class="chip c-b">متأخرة ${-d} يوم — تحقق</span>`}
+function shipPanelHTML(x){if(x.source!=='import')return'';const u=trackUrl(x),log=[...(x.trackLog||[])].reverse();
+  return`<h3 style="font-size:16px;margin:16px 0 6px">الشحن والتتبع</h3><div class="ship"><div class="fg"><div><div class="note">شركة الشحن</div><b>${esc(carrierName(x)||'—')}</b></div><div><div class="note">رقم التتبع (حاوية / بوليصة / حجز)</div><b class="num" dir="ltr">${esc(x.trackNo||'—')}</b></div><div><div class="note">السفينة</div><b>${esc(x.vessel||'—')}</b></div><div><div class="note">من ← إلى</div><b>${esc((x.portFrom||'—')+' ← '+(x.portTo||'نواكشوط'))}</b></div><div><div class="note">تاريخ الإبحار</div><b class="num">${x.etd?fmtD(x.etd):'—'}</b></div><div><div class="note">الوصول المتوقع</div>${etaChip(x)}</div></div>
+  <div class="acts" style="margin-top:10px">${u&&x.trackNo?`<a class="btn s" href="${esc(u)}" target="_blank" rel="noopener" data-act="copyTrack" data-id="${esc(x.id)}">تتبع على موقع الشركة ↗</a>`:''}<button class="btn s o" data-act="shipUpd" data-id="${esc(x.id)}">تحديث حالة الشحن</button></div>
+  ${u&&x.trackNo&&!CARRIERS.find(c=>c[0]===x.carrier)?.[3]?'<p class="note">يُنسخ رقم التتبع تلقائياً عند الضغط؛ الصقه في خانة البحث بموقع الشركة.</p>':''}
+  ${log.length?`<ol class="tlog">${log.map(l=>`<li><b>${esc(SSTL[l.status]||'')}</b> <span class="num note">${fmtD(l.date)}</span>${l.eta?` · الوصول المتوقع ${fmtD(l.eta)}`:''}${l.note?` — ${esc(l.note)}`:''} <span class="note">${nm(l.by)}</span></li>`).join('')}</ol>`:''}</div>`}
+function shipUpdate(id){const x=S.stock.find(y=>y.id===id);
+  const F=[{k:'status',l:'المرحلة',t:'select',opts:SST.filter(s=>['ordered','shipping','port','ready'].includes(s[0]))},{k:'eta',l:'موعد الوصول المتوقع',t:'date'},{k:'etd',l:'تاريخ الإبحار',t:'date'},{k:'vessel',l:'اسم السفينة'},{k:'note',l:'ملاحظة (مثلاً: غادرت ميناء أنتويرب)',full:1}];
+  form('تحديث الشحن — '+x.make+' '+x.model,F,{status:x.status==='ordered'?'shipping':x.status,eta:x.eta||'',etd:x.etd||'',vessel:x.vessel||''},o=>{
+    const n={...x,status:o.status,eta:o.eta,etd:o.etd,vessel:o.vessel,trackLog:[...(x.trackLog||[]),{date:today(),status:o.status,eta:o.eta,note:o.note,by:ME}]};
+    if(o.status==='port'&&x.status!=='port')n.arrived=today();
+    saveStock(n);toast('تم تحديث الشحن');openStock(id)})}
 function openStock(id){
   const x=S.stock.find(y=>y.id===id);if(!x)return close();
   const i=SST.findIndex(y=>y[0]===x.status),nx=SST[i+1];
@@ -614,6 +643,7 @@ function openStock(id){
   modal(x.make+' '+x.model+' '+(x.year||''),`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">${sChip(x)}<span class="chip">${esc(SRC[x.source]||'')}</span>${(x.photos||[]).length?`<button class="btn s o" data-act="gallery" data-k="sale" data-id="${esc(x.id)}">عرض الصور</button>`:''}${x.vin?`<span class="note">الشاصي: ${esc(x.vin)}</span>`:''}</div>
    <div class="track">${SST.map(([k,l],j)=>`<span class="${j<=i?'on':''}">${l}</span>`).join('')}</div>
    <div class="fg" style="margin-top:12px"><div><div class="note">البائع / المورد</div><b>${esc(x.seller||'—')}</b><div class="num">${esc(x.sellerPhone||'')}</div></div><div><div class="note">بلد الشراء</div><b>${esc(x.origin||'—')}</b><div class="note">${x.purchaseDate?'اشتُريت '+fmtD(x.purchaseDate):''}</div></div><div><div class="note">المواصفات</div><b>${esc([x.color,x.fuel,x.gear].filter(Boolean).join(' · '))}</b><div class="num">${N(x.km).toLocaleString('en')} كم</div></div>${x.buyerId?`<div><div class="note">المشتري</div><b>${esc(cust(x.buyerId).name)}</b><div class="num">${esc(cust(x.buyerId).phone)} · ${fmtD(x.saleDate)}</div></div>`:''}</div>
+   ${shipPanelHTML(x)}
    ${ADMIN?`<h3 style="font-size:16px;margin:16px 0 0">التكاليف</h3><div class="sum">${ln('الشراء',x.source==='consign'?0:xc.purchasePrice)}${ln('الشحن',xc.shipping)}${ln('الجمارك',xc.customs)}${ln('الإصلاح',xc.repairs)}${ln('أخرى',xc.otherCost)}<div><span>إجمالي التكلفة</span><b class="num">${money(cost(x))}</b></div></div>`:''}
    <div class="sum">${x.status==='sold'?`<div><span>سعر البيع</span><b class="num">${money(x.salePrice)}</b></div><div><span>المقبوض</span><b class="num c-ok">${money(sPaid(x))}</b></div><div><span>المتبقي على المشتري</span><b class="num ${sBal(x)>0?'c-w':''}">${money(sBal(x))}</b></div>`:`<div><span>السعر المعروض</span><b class="num">${money(x.askPrice)}</b></div>`}${ADMIN?`<div><span>${x.status==='sold'?'الربح':'الربح المتوقع'}</span><b class="num ${(x.status==='sold'?profit(x):N(x.askPrice)-cost(x))>=0?'c-ok':'c-b'}">${money(x.status==='sold'?profit(x):(x.source==='consign'?N(xc.commission)-cost(x):N(x.askPrice)-cost(x)))}</b></div>`:''}</div>
    ${x.notes?`<p class="note">${esc(x.notes)}</p>`:''}
@@ -797,6 +827,8 @@ document.addEventListener('click',e=>{
    phDel:()=>{const{k,id:i2}=photoCtx;const x=recOf(k,i2);const ph=[...(x.photos||[])];const [gone]=ph.splice(+a.dataset.i,1);if(ADMIN&&gone)SB.storage.from('photos').remove([gone]);put(colOf(k),{...x,photos:ph});photoModal(k,i2)},
    phCover:()=>{const{k,id:i2}=photoCtx;const x=recOf(k,i2);const ph=[...(x.photos||[])];const [p]=ph.splice(+a.dataset.i,1);ph.unshift(p);put(colOf(k),{...x,photos:ph});photoModal(k,i2)},
    moreNav,
+   copyTrack:()=>{const x=S.stock.find(y=>y.id===id);try{navigator.clipboard.writeText(x.trackNo||'');toast('نُسخ رقم التتبع: '+x.trackNo)}catch(e){}},
+   shipUpd:()=>shipUpdate(id),
    logout:async()=>{close();await SB.auth.signOut()},
    recheck:async()=>{const{data}=await SB.auth.getSession();if(data.session)enter(data.session.user)},
    install:async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$('#inst').hidden=true},
@@ -817,6 +849,7 @@ function expForm(x,carId){const F=[{k:'type',l:'النوع',t:'select',opts:Obje
   form(x?'تعديل مصروف':'مصروف جديد',F,x?{...x,_del:'expenses'}:{date:today(),type:'maintenance',method:'نقداً',carId:carId||''},o=>{put('expenses',{...(x||{}),...o,id:x?.id||uid(),done:false,by:x?.by||ME});close();toast('تم الحفظ')})}
 document.addEventListener('input',e=>{const m={qb:'b',qf:'f',qc:'c',qs:'s'}[e.target.id];if(m){q[m]=e.target.value;render()}});
 document.addEventListener('change',e=>{const m={qbf:'bf',qem:'em',qrm:'rm',qsf:'sf',qcd:'cd'}[e.target.id];if(m){q[m]=e.target.value;render()}
+  if(e.target.dataset.uperm){const uid2=e.target.dataset.uperm;const perms=[...document.querySelectorAll(`[data-uperm="${CSS.escape(uid2)}"]:checked`)].map(i=>i.value);SB.from('profiles').update({perms}).eq('id',uid2).then(({error})=>{if(error)toast('تعذّر الحفظ: '+errMsg(error));else{toast('تم تحديث الأقسام');loadUsers()}});return}
   if(e.target.dataset.urole){const uid2=e.target.dataset.urole,role=e.target.value;SB.from('profiles').update({role}).eq('id',uid2).then(({error})=>{if(error)toast('تعذّر التغيير: '+errMsg(error));else{toast('تم تغيير الصلاحية');loadUsers().then(render)}});return}
   if(e.target.id==='phUp'&&e.target.files.length){uploadPhotos(e.target.files);return}
   if(e.target.id==='restore'){const f=e.target.files[0];if(!f)return;f.text().then(t=>{let j;try{j=JSON.parse(t)}catch(x){return toast('ملف غير صالح')}ask('استعادة النسخة ستضيف/تستبدل السجلات الموجودة بنفس المعرّف. متابعة؟',()=>{COLS.forEach(c=>(j[c]||[]).forEach(r=>r&&r.id&&put(c,r)));if(j.settings){Object.assign(S.settings,j.settings);putSettings()}toast('تمت الاستعادة')},'استعادة')})}});
